@@ -1,0 +1,23 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: finrisk-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-finrisk_root_pass}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-finrisk}
+      MYSQL_USER: ${MYSQL_USER:-finrisk_user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-finrisk_pass}
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - finrisk_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-finrisk_root_pass}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+volumes:
+  finrisk_mysql_data:
