@@ -1,9 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
 
-from app.db.session import get_db
 from app.schemas.stress_test import (
     StressBatteryRequest,
     StressBatteryResponse,
@@ -26,7 +24,6 @@ def get_stress_test_service() -> StressTestService:
     return StressTestService(provider=default_market_data_provider)
 
 
-DbSession = Annotated[Session, Depends(get_db)]
 StressTestServiceDep = Annotated[StressTestService, Depends(get_stress_test_service)]
 
 
@@ -47,11 +44,10 @@ def list_stress_presets(service: StressTestServiceDep) -> list[StressScenarioPre
 )
 def run_stress_test_endpoint(
     payload: StressTestRequest,
-    db: DbSession,
     service: StressTestServiceDep,
 ) -> StressTestResponse:
     try:
-        return service.run_single_stress_test(db=db, request=payload)
+        return service.run_single_stress_test(request=payload)
     except (ValueError, InsufficientHistoricalDataError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except TickerNotFoundError as exc:
@@ -68,11 +64,10 @@ def run_stress_test_endpoint(
 )
 def run_all_presets_endpoint(
     payload: StressBatteryRequest,
-    db: DbSession,
     service: StressTestServiceDep,
 ) -> StressBatteryResponse:
     try:
-        return service.run_all_presets(db=db, request=payload)
+        return service.run_all_presets(request=payload)
     except (ValueError, InsufficientHistoricalDataError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except TickerNotFoundError as exc:

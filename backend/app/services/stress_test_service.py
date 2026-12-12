@@ -1,14 +1,14 @@
-"""Servicio de Stress Testing y batería de crisis financieras con persistencia MySQL."""
+"""Servicio de Stress Testing y batería de crisis financieras con persistencia local."""
 
 import time
 from dataclasses import asdict
+from datetime import datetime
 
 import numpy as np
-from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.engine.monte_carlo import MonteCarloConfig
 from app.engine.stress_testing import PRESET_SCENARIOS, StressScenario, run_stress_test
-from app.models.simulation import SimulationResult, SimulationRun
 from app.schemas.simulation import PercentilePointResponse, RiskMetricsResponse
 from app.schemas.stress_test import (
     StressBatteryItem,
@@ -21,13 +21,19 @@ from app.schemas.stress_test import (
 )
 from app.services.market_data import MarketDataProvider, default_market_data_provider
 from app.services.simulation_service import SimulationService
+from app.storage.local_store import LocalJSONStore
 
 
 class StressTestService:
-    """Ejecuta pruebas de estrés individuales o en batería y guarda resultados en MySQL."""
+    """Ejecuta pruebas de estrés individuales o en batería y guarda resultados localmente."""
 
-    def __init__(self, provider: MarketDataProvider = default_market_data_provider) -> None:
-        self.simulation_service = SimulationService(provider=provider)
+    def __init__(
+        self,
+        provider: MarketDataProvider = default_market_data_provider,
+        store: LocalJSONStore | None = None,
+    ) -> None:
+        self.store = store or LocalJSONStore(settings.data_path)
+        self.simulation_service = SimulationService(provider=provider, store=self.store)
 
     def list_presets(self) -> list[StressScenarioPresetResponse]:
         return [
@@ -81,17 +87,13 @@ class StressTestService:
             asset_shocks=cleaned_shocks,
         )
 
-    def run_single_stress_test(
-        self,
-        db: Session,
-        request: StressTestRequest,
-    ) -> StressTestResponse:
+    def run_single_stress_test(self, request: StressTestRequest) -> StressTestResponse:
         scenario = self._resolve_scenario(request)
         tickers = list(request.weights.keys())
         weights_vec = np.array([request.weights[t] for t in tickers], dtype=np.float64)
 
         log_returns, common_days = self.simulation_service._load_aligned_log_returns(
-            db=db, tickers=tickers, period=request.period
+            tickers=tickers, period=request.period
         )
         config = MonteCarloConfig(
             num_simulations=request.num_simulations,
@@ -109,44 +111,40 @@ class StressTestService:
             config=config,
         )
 
-        sim_run = SimulationRun(
-            name=f"Stress Test: {scenario.name}"[:150],
-            algorithm_type="stress_test",
-            parameters_json={
-                "scenario_key": scenario.key,
-                "initial_drawdown": scenario.initial_drawdown,
-                "return_shock": scenario.return_shock,
-                "volatility_multiplier": scenario.volatility_multiplier,
-                "correlation_shift": scenario.correlation_shift,
-                "initial_capital": request.initial_capital,
-                "num_simulations": request.num_simulations,
-                "horizon_days": request.horizon_days,
-                "historical_days_used": common_days,
-            },
-            execution_time_ms=output.execution_time_ms,
-            num_workers=1,
-            status="COMPLETED",
+        saved = self.store.add_simulation(
+            {
+                "name": f"Stress Test: {scenario.name}"[:150],
+                "algorithm_type": "stress_test",
+                "parameters": {
+                    "scenario_key": scenario.key,
+                    "initial_drawdown": scenario.initial_drawdown,
+                    "return_shock": scenario.return_shock,
+                    "volatility_multiplier": scenario.volatility_multiplier,
+                    "correlation_shift": scenario.correlation_shift,
+                    "initial_capital": request.initial_capital,
+                    "num_simulations": request.num_simulations,
+                    "horizon_days": request.horizon_days,
+                    "historical_days_used": common_days,
+                },
+                "execution_time_ms": output.execution_time_ms,
+                "num_workers": 1,
+                "status": "COMPLETED",
+                "expected_return": output.stressed_risk.expected_return,
+                "volatility": output.stressed_risk.volatility,
+                "var_95": output.stressed_risk.var_95,
+                "cvar_95": output.stressed_risk.cvar_95,
+                "sharpe_ratio": output.stressed_risk.sharpe_ratio,
+                "weights": request.weights,
+                "metrics": {
+                    "baseline_risk": asdict(output.baseline_risk),
+                    "stressed_risk": asdict(output.stressed_risk),
+                    "impact": asdict(output.impact),
+                },
+            }
         )
-        sim_result = SimulationResult(
-            expected_return=output.stressed_risk.expected_return,
-            volatility=output.stressed_risk.volatility,
-            var_95=output.stressed_risk.var_95,
-            cvar_95=output.stressed_risk.cvar_95,
-            sharpe_ratio=output.stressed_risk.sharpe_ratio,
-            weights_json=request.weights,
-            metrics_json={
-                "baseline_risk": asdict(output.baseline_risk),
-                "stressed_risk": asdict(output.stressed_risk),
-                "impact": asdict(output.impact),
-            },
-        )
-        sim_run.results.append(sim_result)
-        db.add(sim_run)
-        db.commit()
-        db.refresh(sim_run)
 
         return StressTestResponse(
-            simulation_id=sim_run.id,
+            simulation_id=int(saved["id"]),
             scenario=StressScenarioPresetResponse(
                 key=scenario.key,
                 name=scenario.name,
@@ -171,20 +169,16 @@ class StressTestService:
                 PercentilePointResponse(**asdict(p)) for p in output.stressed_percentiles
             ],
             execution_time_ms=output.execution_time_ms,
-            created_at=sim_run.created_at,
+            created_at=datetime.fromisoformat(saved["created_at"]),
         )
 
-    def run_all_presets(
-        self,
-        db: Session,
-        request: StressBatteryRequest,
-    ) -> StressBatteryResponse:
+    def run_all_presets(self, request: StressBatteryRequest) -> StressBatteryResponse:
         t0 = time.perf_counter()
         tickers = list(request.weights.keys())
         weights_vec = np.array([request.weights[t] for t in tickers], dtype=np.float64)
 
         log_returns, _ = self.simulation_service._load_aligned_log_returns(
-            db=db, tickers=tickers, period=request.period
+            tickers=tickers, period=request.period
         )
         config = MonteCarloConfig(
             num_simulations=request.num_simulations,

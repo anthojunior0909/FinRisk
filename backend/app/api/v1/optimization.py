@@ -1,9 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
 
-from app.db.session import get_db
 from app.schemas.optimization import (
     BacktrackingRequest,
     BacktrackingResponse,
@@ -27,7 +25,6 @@ def get_optimization_service() -> OptimizationService:
     return OptimizationService(provider=default_market_data_provider)
 
 
-DbSession = Annotated[Session, Depends(get_db)]
 OptimizationServiceDep = Annotated[OptimizationService, Depends(get_optimization_service)]
 
 
@@ -39,11 +36,10 @@ OptimizationServiceDep = Annotated[OptimizationService, Depends(get_optimization
 )
 def run_backtracking_endpoint(
     payload: BacktrackingRequest,
-    db: DbSession,
     service: OptimizationServiceDep,
 ) -> BacktrackingResponse:
     try:
-        return service.run_backtracking(db=db, request=payload)
+        return service.run_backtracking(request=payload)
     except (ValueError, InsufficientHistoricalDataError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except TickerNotFoundError as exc:
@@ -60,11 +56,10 @@ def run_backtracking_endpoint(
 )
 def run_las_vegas_endpoint(
     payload: LasVegasRequest,
-    db: DbSession,
     service: OptimizationServiceDep,
 ) -> LasVegasResponse:
     try:
-        return service.run_las_vegas(db=db, request=payload)
+        return service.run_las_vegas(request=payload)
     except (ValueError, InsufficientHistoricalDataError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except TickerNotFoundError as exc:
@@ -81,11 +76,10 @@ def run_las_vegas_endpoint(
 )
 def compare_optimization_endpoint(
     payload: CompareOptimizationRequest,
-    db: DbSession,
     service: OptimizationServiceDep,
 ) -> CompareOptimizationResponse:
     try:
-        return service.compare(db=db, request=payload)
+        return service.compare(request=payload)
     except (ValueError, InsufficientHistoricalDataError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except TickerNotFoundError as exc:

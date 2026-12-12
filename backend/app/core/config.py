@@ -3,15 +3,16 @@ from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
+BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
     app_name: str = "FinRisk API"
-    app_version: str = "0.1.0"
+    app_version: str = "1.0.0"
     app_env: str = "development"
     api_v1_prefix: str = "/api/v1"
 
-    database_url: str = "mysql+pymysql://finrisk_user:finrisk_pass@localhost:3306/finrisk"
+    data_dir: str = str(BACKEND_DIR / "data")
     cors_origins: str = "http://localhost:5173"
 
     model_config = SettingsConfigDict(
@@ -19,6 +20,10 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @property
+    def data_path(self) -> Path:
+        return Path(self.data_dir)
 
     @property
     def cors_origins_list(self) -> list[str]:

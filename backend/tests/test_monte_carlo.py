@@ -1,20 +1,17 @@
 from collections.abc import Generator
 from datetime import date, timedelta
+from pathlib import Path
 
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import StaticPool
 
 from app.api.v1.simulations import get_simulation_service
-from app.db.base import Base
-from app.db.session import get_db
 from app.engine.monte_carlo import MonteCarloConfig, run_monte_carlo_simulation
 from app.main import app
 from app.services.market_data import AssetMetadata, HistoricalBar, MarketDataProvider
 from app.services.simulation_service import SimulationService
+from app.storage.local_store import LocalJSONStore
 
 
 class DeterministicMultiAssetProvider(MarketDataProvider):
@@ -61,33 +58,16 @@ class DeterministicMultiAssetProvider(MarketDataProvider):
 
 
 @pytest.fixture
-def sim_client() -> Generator[TestClient, None, None]:
-    engine = create_engine(
-        "sqlite:///:memory:",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
+def sim_client(tmp_path: Path) -> Generator[TestClient, None, None]:
+    service = SimulationService(
+        provider=DeterministicMultiAssetProvider(),
+        store=LocalJSONStore(tmp_path),
     )
-    Base.metadata.create_all(bind=engine)
-    TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-    service = SimulationService(provider=DeterministicMultiAssetProvider())
-
-    def override_get_db() -> Generator[Session, None, None]:
-        db = TestingSessionLocal()
-        try:
-            yield db
-        finally:
-            db.close()
-
-    def override_get_sim_service() -> SimulationService:
-        return service
-
-    app.dependency_overrides[get_db] = override_get_db
-    app.dependency_overrides[get_simulation_service] = override_get_sim_service
+    app.dependency_overrides[get_simulation_service] = lambda: service
     try:
         yield TestClient(app)
     finally:
         app.dependency_overrides.clear()
-        Base.metadata.drop_all(bind=engine)
 
 
 def test_monte_carlo_reproducibility_and_risk_invariants() -> None:
@@ -134,14 +114,12 @@ def test_monte_carlo_capital_scaling_invariance() -> None:
 
 
 def test_monte_carlo_api_persistence_and_validation(sim_client: TestClient) -> None:
-    # Pesos inválidos (no suman 1.0) -> 422
     bad_res = sim_client.post(
         "/api/v1/simulations/monte-carlo",
         json={"weights": {"AAPL": 0.4, "MSFT": 0.4}, "num_simulations": 500},
     )
     assert bad_res.status_code == 422
 
-    # Ejecución válida -> 201 y persistencia en BD
     res = sim_client.post(
         "/api/v1/simulations/monte-carlo",
         json={
@@ -162,7 +140,6 @@ def test_monte_carlo_api_persistence_and_validation(sim_client: TestClient) -> N
     assert len(data["percentile_paths"]) > 10
     assert len(data["histogram"]) == 36
 
-    # Listado y consulta por ID
     list_res = sim_client.get("/api/v1/simulations")
     assert list_res.status_code == 200
     assert len(list_res.json()) == 1
@@ -172,7 +149,6 @@ def test_monte_carlo_api_persistence_and_validation(sim_client: TestClient) -> N
     assert get_res.status_code == 200
     assert get_res.json()["simulation_id"] == sim_id
 
-    # Eliminación
     del_res = sim_client.delete(f"/api/v1/simulations/{sim_id}")
     assert del_res.status_code == 204
     assert sim_client.get(f"/api/v1/simulations/{sim_id}").status_code == 404

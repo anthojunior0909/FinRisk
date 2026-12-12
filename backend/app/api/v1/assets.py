@@ -2,9 +2,7 @@ from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy.orm import Session
 
-from app.db.session import get_db
 from app.schemas.asset import (
     AssetCreate,
     AssetHistoryResponse,
@@ -26,13 +24,12 @@ def get_asset_service() -> AssetService:
     return AssetService(provider=default_market_data_provider)
 
 
-DbSession = Annotated[Session, Depends(get_db)]
 AssetServiceDep = Annotated[AssetService, Depends(get_asset_service)]
 
 
 @router.get("", response_model=list[AssetResponse], summary="Listar activos guardados en caché")
-def list_assets(db: DbSession, service: AssetServiceDep) -> list[AssetResponse]:
-    return service.list_assets(db)
+def list_assets(service: AssetServiceDep) -> list[AssetResponse]:
+    return service.list_assets()
 
 
 @router.get(
@@ -53,12 +50,11 @@ def list_popular_assets(service: AssetServiceDep) -> list[PopularAssetResponse]:
 def add_asset(
     payload: AssetCreate,
     response: Response,
-    db: DbSession,
     service: AssetServiceDep,
 ) -> AssetResponse:
     try:
         asset, created = service.create_or_get_asset(
-            db, ticker=payload.ticker, initial_period=payload.period
+            ticker=payload.ticker, initial_period=payload.period
         )
     except TickerNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
@@ -73,11 +69,10 @@ def add_asset(
 @router.get(
     "/{ticker}/prices",
     response_model=AssetHistoryResponse,
-    summary="Obtener precios históricos con caché local en MySQL",
+    summary="Obtener precios históricos con caché local",
 )
 def get_asset_prices(
     ticker: str,
-    db: DbSession,
     service: AssetServiceDep,
     period: Annotated[HistoryPeriod, Query()] = "1y",
     start_date: Annotated[date | None, Query()] = None,
@@ -86,7 +81,6 @@ def get_asset_prices(
 ) -> AssetHistoryResponse:
     try:
         return service.get_asset_history(
-            db=db,
             ticker=ticker,
             period=period,
             start_date=start_date,
@@ -106,8 +100,8 @@ def get_asset_prices(
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Eliminar un activo y su caché histórica",
 )
-def delete_asset(ticker: str, db: DbSession, service: AssetServiceDep) -> Response:
-    deleted = service.delete_asset(db, ticker)
+def delete_asset(ticker: str, service: AssetServiceDep) -> Response:
+    deleted = service.delete_asset(ticker)
     if not deleted:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

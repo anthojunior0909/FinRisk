@@ -1,15 +1,10 @@
-"""Servicio de gestión de activos y caché local de precios históricos en MySQL."""
+"""Servicio de gestión de activos y caché local de precios históricos en JSON."""
 
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
 
 import numpy as np
-from sqlalchemy import func, select
-from sqlalchemy.dialects.mysql import insert as mysql_insert
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-from sqlalchemy.orm import Session
 
-from app.models.asset import Asset, HistoricalPrice
+from app.core.config import settings
 from app.schemas.asset import (
     AssetHistoryResponse,
     AssetResponse,
@@ -24,6 +19,7 @@ from app.services.market_data import (
     TickerNotFoundError,
     default_market_data_provider,
 )
+from app.storage.local_store import LocalJSONStore
 
 PERIOD_TO_DAYS: dict[HistoryPeriod, int] = {
     "6mo": 182,
@@ -81,98 +77,41 @@ def resolve_date_range(
     return resolved_start, resolved_end
 
 
-def _to_asset_response(
-    asset: Asset,
-    cached_records: int,
-    first_price_date: date | None,
-    last_price_date: date | None,
-) -> AssetResponse:
+def _to_asset_response(raw: dict) -> AssetResponse:
     return AssetResponse(
-        id=asset.id,
-        ticker=asset.ticker,
-        name=asset.name,
-        asset_type=asset.asset_type,
-        currency=asset.currency,
-        sector=asset.sector,
-        last_synced_at=asset.last_synced_at,
-        created_at=asset.created_at,
-        cached_records=cached_records,
-        first_price_date=first_price_date,
-        last_price_date=last_price_date,
+        id=int(raw["id"]),
+        ticker=raw["ticker"],
+        name=raw["name"],
+        asset_type=raw.get("asset_type", "EQUITY"),
+        currency=raw.get("currency", "USD"),
+        sector=raw.get("sector"),
+        last_synced_at=(
+            datetime.fromisoformat(raw["last_synced_at"]) if raw.get("last_synced_at") else None
+        ),
+        created_at=datetime.fromisoformat(raw["created_at"]),
+        cached_records=int(raw.get("cached_records", 0)),
+        first_price_date=(
+            date.fromisoformat(raw["first_price_date"]) if raw.get("first_price_date") else None
+        ),
+        last_price_date=(
+            date.fromisoformat(raw["last_price_date"]) if raw.get("last_price_date") else None
+        ),
     )
 
 
-def _get_cache_bounds(db: Session, asset_id: int) -> tuple[int, date | None, date | None]:
-    row = db.execute(
-        select(
-            func.count(HistoricalPrice.id),
-            func.min(HistoricalPrice.price_date),
-            func.max(HistoricalPrice.price_date),
-        ).where(HistoricalPrice.asset_id == asset_id)
-    ).one()
-    return int(row[0] or 0), row[1], row[2]
-
-
-def _upsert_historical_bars(db: Session, asset_id: int, bars: list[HistoricalBar]) -> int:
-    if not bars:
-        return 0
-
-    rows = [
+def _bars_to_dicts(bars: list[HistoricalBar]) -> list[dict]:
+    return [
         {
-            "asset_id": asset_id,
-            "price_date": bar.price_date,
-            "open": Decimal(f"{bar.open:.6f}"),
-            "high": Decimal(f"{bar.high:.6f}"),
-            "low": Decimal(f"{bar.low:.6f}"),
-            "close": Decimal(f"{bar.close:.6f}"),
-            "adj_close": Decimal(f"{bar.adj_close:.6f}"),
-            "volume": bar.volume,
+            "price_date": bar.price_date.isoformat(),
+            "open": round(bar.open, 6),
+            "high": round(bar.high, 6),
+            "low": round(bar.low, 6),
+            "close": round(bar.close, 6),
+            "adj_close": round(bar.adj_close, 6),
+            "volume": int(bar.volume),
         }
         for bar in bars
     ]
-
-    dialect_name = db.bind.dialect.name if db.bind is not None else "mysql"
-
-    if dialect_name == "mysql":
-        stmt = mysql_insert(HistoricalPrice).values(rows)
-        stmt = stmt.on_duplicate_key_update(
-            open=stmt.inserted.open,
-            high=stmt.inserted.high,
-            low=stmt.inserted.low,
-            close=stmt.inserted.close,
-            adj_close=stmt.inserted.adj_close,
-            volume=stmt.inserted.volume,
-        )
-        db.execute(stmt)
-    elif dialect_name == "sqlite":
-        stmt = sqlite_insert(HistoricalPrice).values(rows)
-        stmt = stmt.on_conflict_do_update(
-            index_elements=["asset_id", "price_date"],
-            set_={
-                "open": stmt.excluded.open,
-                "high": stmt.excluded.high,
-                "low": stmt.excluded.low,
-                "close": stmt.excluded.close,
-                "adj_close": stmt.excluded.adj_close,
-                "volume": stmt.excluded.volume,
-            },
-        )
-        db.execute(stmt)
-    else:
-        for item in rows:
-            existing = db.execute(
-                select(HistoricalPrice).where(
-                    HistoricalPrice.asset_id == asset_id,
-                    HistoricalPrice.price_date == item["price_date"],
-                )
-            ).scalar_one_or_none()
-            if existing is None:
-                db.add(HistoricalPrice(**item))
-            else:
-                for key in ("open", "high", "low", "close", "adj_close", "volume"):
-                    setattr(existing, key, item[key])
-
-    return len(rows)
 
 
 def _compute_stats(prices: list[HistoricalPricePoint]) -> AssetStats:
@@ -208,20 +147,25 @@ def _compute_stats(prices: list[HistoricalPricePoint]) -> AssetStats:
 
 
 def _cache_covers_range(
-    asset: Asset,
-    count: int,
-    min_cached: date | None,
-    max_cached: date | None,
+    asset: dict,
     start_date: date,
     end_date: date,
 ) -> bool:
-    if count == 0 or min_cached is None or max_cached is None:
+    count = int(asset.get("cached_records", 0))
+    first_str = asset.get("first_price_date")
+    last_str = asset.get("last_price_date")
+    if count == 0 or not first_str or not last_str:
         return False
 
+    min_cached = date.fromisoformat(first_str)
+    max_cached = date.fromisoformat(last_str)
     covers_start = min_cached <= (start_date + timedelta(days=7))
-    synced_today = (
-        asset.last_synced_at is not None and asset.last_synced_at.date() >= date.today()
-    )
+
+    last_sync_str = asset.get("last_synced_at")
+    synced_today = False
+    if last_sync_str:
+        synced_today = datetime.fromisoformat(last_sync_str).date() >= date.today()
+
     covers_end = (max_cached >= (end_date - timedelta(days=4))) or (
         synced_today and end_date >= date.today()
     )
@@ -229,70 +173,53 @@ def _cache_covers_range(
 
 
 class AssetService:
-    """Orquestador CRUD y cache-aside para activos y precios históricos."""
+    """Orquestador CRUD y cache-aside sobre almacenamiento local JSON."""
 
-    def __init__(self, provider: MarketDataProvider = default_market_data_provider) -> None:
+    def __init__(
+        self,
+        provider: MarketDataProvider = default_market_data_provider,
+        store: LocalJSONStore | None = None,
+    ) -> None:
         self.provider = provider
+        self.store = store or LocalJSONStore(settings.data_path)
 
-    def list_assets(self, db: Session) -> list[AssetResponse]:
-        stmt = (
-            select(
-                Asset,
-                func.count(HistoricalPrice.id).label("cached_records"),
-                func.min(HistoricalPrice.price_date).label("first_price_date"),
-                func.max(HistoricalPrice.price_date).label("last_price_date"),
-            )
-            .outerjoin(HistoricalPrice, HistoricalPrice.asset_id == Asset.id)
-            .group_by(Asset.id)
-            .order_by(Asset.ticker.asc())
-        )
-        rows = db.execute(stmt).all()
-        return [
-            _to_asset_response(asset, int(count or 0), first_dt, last_dt)
-            for asset, count, first_dt, last_dt in rows
-        ]
+    def list_assets(self) -> list[AssetResponse]:
+        return [_to_asset_response(item) for item in self.store.list_assets()]
 
     def get_popular_assets(self) -> list[PopularAssetResponse]:
         return POPULAR_ASSETS
 
     def create_or_get_asset(
         self,
-        db: Session,
         ticker: str,
         initial_period: HistoryPeriod = "1y",
     ) -> tuple[AssetResponse, bool]:
         symbol = ticker.strip().upper()
-        existing = db.execute(select(Asset).where(Asset.ticker == symbol)).scalar_one_or_none()
+        existing = self.store.get_asset(symbol)
         if existing is not None:
-            count, first_dt, last_dt = _get_cache_bounds(db, existing.id)
-            return _to_asset_response(existing, count, first_dt, last_dt), False
+            return _to_asset_response(existing), False
 
         start_dt, end_dt = resolve_date_range(initial_period, None, None)
-        # Validamos que el ticker tenga precios históricos antes de insertarlo en MySQL
         bars = self.provider.fetch_historical_prices(symbol, start_dt, end_dt)
         metadata = self.provider.fetch_asset_metadata(symbol)
 
-        asset = Asset(
-            ticker=metadata.ticker,
-            name=metadata.name,
-            asset_type=metadata.asset_type,
-            currency=metadata.currency,
-            sector=metadata.sector,
-            last_synced_at=datetime.now(UTC).replace(tzinfo=None),
+        self.store.upsert_asset(
+            {
+                "ticker": metadata.ticker,
+                "name": metadata.name,
+                "asset_type": metadata.asset_type,
+                "currency": metadata.currency,
+                "sector": metadata.sector,
+                "last_synced_at": datetime.now(UTC).replace(tzinfo=None).isoformat(),
+            }
         )
-        db.add(asset)
-        db.flush()
-
-        _upsert_historical_bars(db, asset.id, bars)
-        db.commit()
-        db.refresh(asset)
-
-        count, first_dt, last_dt = _get_cache_bounds(db, asset.id)
-        return _to_asset_response(asset, count, first_dt, last_dt), True
+        self.store.upsert_prices(metadata.ticker, _bars_to_dicts(bars))
+        saved = self.store.get_asset(metadata.ticker)
+        assert saved is not None
+        return _to_asset_response(saved), True
 
     def get_asset_history(
         self,
-        db: Session,
         ticker: str,
         period: HistoryPeriod = "1y",
         start_date: date | None = None,
@@ -302,55 +229,42 @@ class AssetService:
         symbol = ticker.strip().upper()
         resolved_start, resolved_end = resolve_date_range(period, start_date, end_date)
 
-        asset = db.execute(select(Asset).where(Asset.ticker == symbol)).scalar_one_or_none()
+        asset = self.store.get_asset(symbol)
         cache_hit = False
         synced_rows = 0
 
         if asset is None:
             bars = self.provider.fetch_historical_prices(symbol, resolved_start, resolved_end)
             metadata = self.provider.fetch_asset_metadata(symbol)
-            asset = Asset(
-                ticker=metadata.ticker,
-                name=metadata.name,
-                asset_type=metadata.asset_type,
-                currency=metadata.currency,
-                sector=metadata.sector,
-                last_synced_at=datetime.now(UTC).replace(tzinfo=None),
+            self.store.upsert_asset(
+                {
+                    "ticker": metadata.ticker,
+                    "name": metadata.name,
+                    "asset_type": metadata.asset_type,
+                    "currency": metadata.currency,
+                    "sector": metadata.sector,
+                    "last_synced_at": datetime.now(UTC).replace(tzinfo=None).isoformat(),
+                }
             )
-            db.add(asset)
-            db.flush()
-            synced_rows = _upsert_historical_bars(db, asset.id, bars)
-            db.commit()
-            db.refresh(asset)
+            synced_rows = self.store.upsert_prices(metadata.ticker, _bars_to_dicts(bars))
+            asset = self.store.get_asset(metadata.ticker)
         else:
-            count, min_cached, max_cached = _get_cache_bounds(db, asset.id)
-            if not force_refresh and _cache_covers_range(
-                asset, count, min_cached, max_cached, resolved_start, resolved_end
-            ):
+            if not force_refresh and _cache_covers_range(asset, resolved_start, resolved_end):
                 cache_hit = True
             else:
-                bars = self.provider.fetch_historical_prices(
-                    symbol, resolved_start, resolved_end
+                bars = self.provider.fetch_historical_prices(symbol, resolved_start, resolved_end)
+                synced_rows = self.store.upsert_prices(symbol, _bars_to_dicts(bars))
+                self.store.upsert_asset(
+                    {
+                        "ticker": symbol,
+                        "name": asset["name"],
+                        "last_synced_at": datetime.now(UTC).replace(tzinfo=None).isoformat(),
+                    }
                 )
-                synced_rows = _upsert_historical_bars(db, asset.id, bars)
-                asset.last_synced_at = datetime.now(UTC).replace(tzinfo=None)
-                db.commit()
-                db.refresh(asset)
+                asset = self.store.get_asset(symbol)
 
-        price_rows = (
-            db.execute(
-                select(HistoricalPrice)
-                .where(
-                    HistoricalPrice.asset_id == asset.id,
-                    HistoricalPrice.price_date >= resolved_start,
-                    HistoricalPrice.price_date <= resolved_end,
-                )
-                .order_by(HistoricalPrice.price_date.asc())
-            )
-            .scalars()
-            .all()
-        )
-
+        assert asset is not None
+        price_rows = self.store.get_prices(symbol, start_date=resolved_start, end_date=resolved_end)
         if not price_rows:
             raise TickerNotFoundError(
                 f"No existen registros históricos para '{symbol}' "
@@ -359,20 +273,19 @@ class AssetService:
 
         points = [
             HistoricalPricePoint(
-                price_date=row.price_date,
-                open=float(row.open),
-                high=float(row.high),
-                low=float(row.low),
-                close=float(row.close),
-                adj_close=float(row.adj_close),
-                volume=int(row.volume),
+                price_date=date.fromisoformat(row["price_date"]),
+                open=float(row["open"]),
+                high=float(row["high"]),
+                low=float(row["low"]),
+                close=float(row["close"]),
+                adj_close=float(row["adj_close"]),
+                volume=int(row["volume"]),
             )
             for row in price_rows
         ]
 
-        count, first_dt, last_dt = _get_cache_bounds(db, asset.id)
         return AssetHistoryResponse(
-            asset=_to_asset_response(asset, count, first_dt, last_dt),
+            asset=_to_asset_response(asset),
             cache_hit=cache_hit,
             synced_rows=synced_rows,
             period=period,
@@ -382,11 +295,5 @@ class AssetService:
             prices=points,
         )
 
-    def delete_asset(self, db: Session, ticker: str) -> bool:
-        symbol = ticker.strip().upper()
-        asset = db.execute(select(Asset).where(Asset.ticker == symbol)).scalar_one_or_none()
-        if asset is None:
-            return False
-        db.delete(asset)
-        db.commit()
-        return True
+    def delete_asset(self, ticker: str) -> bool:
+        return self.store.delete_asset(ticker)

@@ -110,9 +110,9 @@ export function BenchmarksPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <span className="inline-flex items-center rounded-full bg-sky-500/10 px-2.5 py-0.5 text-xs font-medium text-sky-300 ring-1 ring-sky-500/30">
-            Fase 6 · Paralelismo y Análisis de Rendimiento
+            Análisis de Rendimiento · Paralelismo
           </span>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight text-white">
+          <h1 className="mt-2 font-mono text-2xl font-bold tracking-tight text-white">
             Benchmarks de Paralelismo y Tiempos de Ejecución
           </h1>
           <p className="mt-1 text-sm text-slate-400">
@@ -133,11 +133,11 @@ export function BenchmarksPage() {
 
       {assets.length < 2 ? (
         <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-5 text-sm text-amber-200">
-          Se necesitan al menos <strong>2 activos</strong> en caché MySQL. Agrégalos en{" "}
-          <strong>Activos y Cartera</strong> (Fase 2).
+          Se necesitan al menos <strong>2 activos</strong> en tu catálogo. Agrégalos en{" "}
+          <strong>Activos y Cartera</strong>.
         </div>
       ) : (
-        <form onSubmit={handleRun} className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+        <form onSubmit={handleRun} className="oled-card rounded-2xl p-5">
           <div className="mb-4">
             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
               1. Activos de Prueba ({selectedTickers.length} seleccionados)
@@ -303,11 +303,16 @@ export function BenchmarksPage() {
           </div>
 
           {/* Tabla detallada de escalabilidad */}
-          <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+          <section className="oled-card rounded-2xl p-5">
             <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">
               Detalle de Escalabilidad Paralela y Algoritmos
             </h2>
-            <div className="overflow-x-auto">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Comparativa de tiempos y algoritmos"
+              className="table-wrapper"
+            >
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-800 uppercase text-slate-400">

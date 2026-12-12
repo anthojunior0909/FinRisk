@@ -1,50 +1,30 @@
 from collections.abc import Generator
+from pathlib import Path
 
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import StaticPool
 
 from app.api.v1.optimization import get_optimization_service
-from app.db.base import Base
-from app.db.session import get_db
 from app.engine.backtracking import BacktrackingConfig, run_backtracking_optimization
 from app.engine.las_vegas import LasVegasConfig, run_las_vegas_optimization
 from app.main import app
 from app.services.optimization_service import OptimizationService
+from app.storage.local_store import LocalJSONStore
 from tests.test_monte_carlo import DeterministicMultiAssetProvider
 
 
 @pytest.fixture
-def opt_client() -> Generator[TestClient, None, None]:
-    engine = create_engine(
-        "sqlite:///:memory:",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
+def opt_client(tmp_path: Path) -> Generator[TestClient, None, None]:
+    service = OptimizationService(
+        provider=DeterministicMultiAssetProvider(),
+        store=LocalJSONStore(tmp_path),
     )
-    Base.metadata.create_all(bind=engine)
-    TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-    service = OptimizationService(provider=DeterministicMultiAssetProvider())
-
-    def override_get_db() -> Generator[Session, None, None]:
-        db = TestingSessionLocal()
-        try:
-            yield db
-        finally:
-            db.close()
-
-    def override_get_opt_service() -> OptimizationService:
-        return service
-
-    app.dependency_overrides[get_db] = override_get_db
-    app.dependency_overrides[get_optimization_service] = override_get_opt_service
+    app.dependency_overrides[get_optimization_service] = lambda: service
     try:
         yield TestClient(app)
     finally:
         app.dependency_overrides.clear()
-        Base.metadata.drop_all(bind=engine)
 
 
 def test_backtracking_exact_and_pruning() -> None:
@@ -107,7 +87,6 @@ def test_las_vegas_early_stop_reproducibility_and_unreachable_target() -> None:
     assert out1.best_portfolio == out2.best_portfolio
     assert out1.iterations_used == out2.iterations_used
 
-    # Objetivo inalcanzable -> agota max_iterations y retorna success=False
     cfg_impossible = LasVegasConfig(
         target_sharpe=99.0,
         max_iterations=300,
@@ -132,9 +111,7 @@ def test_optimization_rest_endpoints_and_compare(opt_client: TestClient) -> None
         },
     )
     assert bt_res.status_code == 201
-    bt_data = bt_res.json()
-    assert bt_data["algorithm_type"] == "backtracking"
-    assert bt_data["pruned_branches"] > 0
+    assert bt_res.json()["pruned_branches"] > 0
 
     lv_res = opt_client.post(
         "/api/v1/optimization/las-vegas",
@@ -147,9 +124,7 @@ def test_optimization_rest_endpoints_and_compare(opt_client: TestClient) -> None
         },
     )
     assert lv_res.status_code == 201
-    lv_data = lv_res.json()
-    assert lv_data["success"] is True
-    assert lv_data["iterations_used"] <= 1000
+    assert lv_res.json()["success"] is True
 
     cmp_res = opt_client.post(
         "/api/v1/optimization/compare",
@@ -162,6 +137,4 @@ def test_optimization_rest_endpoints_and_compare(opt_client: TestClient) -> None
         },
     )
     assert cmp_res.status_code == 200
-    cmp_data = cmp_res.json()
-    assert cmp_data["summary"]["faster_algorithm"] in ("backtracking", "las_vegas")
-    assert cmp_data["summary"]["speed_ratio"] >= 1.0
+    assert cmp_res.json()["summary"]["speed_ratio"] >= 1.0

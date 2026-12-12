@@ -8,4 +8,4 @@ class HealthResponse(BaseModel):
     service: str
     version: str
     environment: str
-    database: Literal["connected", "disconnected"]
+    storage: Literal["ready", "unavailable"]

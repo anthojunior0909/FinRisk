@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, Database, RefreshCw, Server, XCircle } from "lucide-react";
+import { CheckCircle2, HardDrive, RefreshCw, Server, XCircle } from "lucide-react";
 import { apiClient } from "../api/client";
 import type { HealthResponse } from "../types/api";
 
@@ -16,7 +16,7 @@ export function SystemStatusCard() {
       setHealth(data);
     } catch (err) {
       setHealth(null);
-      setError(err instanceof Error ? err.message : "No se pudo conectar con el backend");
+      setError(err instanceof Error ? err.message : "No se pudo conectar con el servidor");
     } finally {
       setLoading(false);
     }
@@ -27,67 +27,81 @@ export function SystemStatusCard() {
   }, [fetchStatus]);
 
   const apiConnected = health !== null;
-  const dbConnected = health?.database === "connected";
+  const storageReady = health?.storage === "ready";
 
   return (
-    <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
-      <div className="flex items-center justify-between">
+    <section className="oled-card rounded-2xl p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-white">Estado del Sistema</h2>
-          <p className="text-xs text-slate-400">
-            Verificación en vivo de FastAPI y MySQL 8.0
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
+            Estado del Sistema
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-400">
+            Disponibilidad del motor de cálculo y de la caché local de datos
           </p>
         </div>
         <button
           type="button"
           onClick={() => void fetchStatus()}
           disabled={loading}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-700 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-[#1a1e2f] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/40 hover:text-white disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Actualizar
+          Comprobar
         </button>
       </div>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/70 p-3.5">
-          <div className="flex items-center gap-2.5">
-            <Server className="h-4 w-4 text-sky-400" />
+        <div className="flex items-center justify-between rounded-xl border border-slate-800/90 bg-[#080c1a] p-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-500/10 text-sky-400 ring-1 ring-sky-500/20">
+              <Server className="h-4 w-4" aria-hidden="true" />
+            </div>
             <div>
-              <p className="text-xs text-slate-400">Backend FastAPI</p>
-              <p className="text-sm font-medium text-white">
-                {loading ? "Comprobando..." : apiConnected ? `${health.service} v${health.version}` : "Sin conexión"}
+              <p className="text-[11px] uppercase tracking-wider text-slate-400">
+                Motor de Cálculo
+              </p>
+              <p className="font-mono text-sm font-semibold text-white">
+                {loading
+                  ? "Comprobando..."
+                  : apiConnected
+                  ? `${health.service} v${health.version}`
+                  : "Sin conexión"}
               </p>
             </div>
           </div>
           {apiConnected ? (
-            <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+            <CheckCircle2 className="h-5 w-5 text-emerald-400" aria-label="API conectada" />
           ) : (
-            <XCircle className="h-5 w-5 text-rose-400" />
+            <XCircle className="h-5 w-5 text-rose-400" aria-label="API desconectada" />
           )}
         </div>
 
-        <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/70 p-3.5">
-          <div className="flex items-center gap-2.5">
-            <Database className="h-4 w-4 text-amber-400" />
+        <div className="flex items-center justify-between rounded-xl border border-slate-800/90 bg-[#080c1a] p-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400 ring-1 ring-emerald-500/20">
+              <HardDrive className="h-4 w-4" aria-hidden="true" />
+            </div>
             <div>
-              <p className="text-xs text-slate-400">Base de Datos MySQL</p>
-              <p className="text-sm font-medium text-white">
-                {loading ? "Comprobando..." : dbConnected ? "Conectada" : "Desconectada"}
+              <p className="text-[11px] uppercase tracking-wider text-slate-400">
+                Caché Local de Mercado
+              </p>
+              <p className="font-mono text-sm font-semibold text-white">
+                {loading ? "Comprobando..." : storageReady ? "Activa y lista" : "No disponible"}
               </p>
             </div>
           </div>
-          {dbConnected ? (
-            <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+          {storageReady ? (
+            <CheckCircle2 className="h-5 w-5 text-emerald-400" aria-label="Caché lista" />
           ) : (
-            <XCircle className="h-5 w-5 text-rose-400" />
+            <XCircle className="h-5 w-5 text-rose-400" aria-label="Caché no disponible" />
           )}
         </div>
       </div>
 
       {error && (
-        <p className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-          {error} — Asegúrate de ejecutar <code className="font-mono">uvicorn app.main:app --reload</code> en el backend.
+        <p className="mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300">
+          {error} — Asegúrate de iniciar el backend en el puerto 8000.
         </p>
       )}
     </section>

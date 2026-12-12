@@ -162,13 +162,13 @@ export function AssetsPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <span className="inline-flex items-center rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-400 ring-1 ring-emerald-500/30">
-            Fase 2 · Yahoo Finance + Caché MySQL
+            Datos de Mercado · Caché Local
           </span>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight text-white">
+          <h1 className="mt-2 font-mono text-2xl font-bold tracking-tight text-white">
             Activos y Precios Históricos
           </h1>
           <p className="mt-1 text-sm text-slate-400">
-            Agrega activos financieros y consulta su historial. Los datos se almacenan en MySQL para evitar consultas redundantes.
+            Agrega activos financieros y consulta su historial. Los datos se almacenan localmente para evitar consultas redundantes.
           </p>
         </div>
 
@@ -191,7 +191,7 @@ export function AssetsPage() {
       </div>
 
       {/* Formulario para agregar ticker + chips populares */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+      <section className="oled-card rounded-2xl p-5">
         <form onSubmit={handleFormSubmit} className="flex flex-wrap gap-3">
           <input
             type="text"
@@ -255,11 +255,11 @@ export function AssetsPage() {
         </div>
       )}
 
-      {/* Catálogo guardado en MySQL */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+      {/* Catálogo en caché local */}
+      <section className="oled-card rounded-2xl p-5">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
-            Catálogo en Caché MySQL ({assets.length})
+            Catálogo en Caché Local ({assets.length})
           </h2>
           {compareTickers.length > 0 && (
             <span className="text-xs text-sky-300">
@@ -279,7 +279,12 @@ export function AssetsPage() {
             <code className="font-mono text-emerald-400">SPY</code>) para sincronizar sus precios históricos.
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Catálogo de activos en caché local"
+            className="table-wrapper"
+          >
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-800 text-xs uppercase text-slate-400">
@@ -287,7 +292,7 @@ export function AssetsPage() {
                   <th className="py-2.5 pr-3">Ticker</th>
                   <th className="py-2.5 pr-3">Nombre</th>
                   <th className="py-2.5 pr-3">Tipo</th>
-                  <th className="py-2.5 pr-3">Registros MySQL</th>
+                  <th className="py-2.5 pr-3">Sesiones</th>
                   <th className="py-2.5 pr-3">Rango en Caché</th>
                   <th className="py-2.5 text-right">Acciones</th>
                 </tr>
@@ -380,16 +385,16 @@ export function AssetsPage() {
         activeHistory && (
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+              <div className="oled-card rounded-xl p-4">
                 <p className="text-xs text-slate-400">Último Cierre Ajustado</p>
-                <p className="mt-1 text-xl font-bold text-white">
+                <p className="mt-1 font-mono text-xl font-bold tabular-nums text-white">
                   ${activeHistory.stats.latest_close.toFixed(2)}
                 </p>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+              <div className="oled-card rounded-xl p-4">
                 <p className="text-xs text-slate-400">Retorno del Período ({period.toUpperCase()})</p>
                 <p
-                  className={`mt-1 flex items-center gap-1.5 text-xl font-bold ${
+                  className={`mt-1 flex items-center gap-1.5 font-mono text-xl font-bold tabular-nums ${
                     activeHistory.stats.period_return_pct >= 0
                       ? "text-emerald-400"
                       : "text-rose-400"
@@ -404,15 +409,15 @@ export function AssetsPage() {
                   {activeHistory.stats.period_return_pct.toFixed(2)}%
                 </p>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+              <div className="oled-card rounded-xl p-4">
                 <p className="text-xs text-slate-400">Volatilidad Anualizada</p>
-                <p className="mt-1 text-xl font-bold text-amber-300">
+                <p className="mt-1 font-mono text-xl font-bold tabular-nums text-amber-300">
                   {activeHistory.stats.annualized_volatility_pct.toFixed(2)}%
                 </p>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+              <div className="oled-card rounded-xl p-4">
                 <p className="text-xs text-slate-400">Rango Mín / Máx</p>
-                <p className="mt-1 text-base font-semibold text-slate-200">
+                <p className="mt-1 font-mono text-base font-semibold tabular-nums text-slate-200">
                   ${activeHistory.stats.min_close.toFixed(2)} — ${activeHistory.stats.max_close.toFixed(2)}
                 </p>
               </div>

@@ -3,6 +3,9 @@
 .env.local
 .env.*.local
 
+# Datos en caché local (generados en ejecución)
+backend/data/
+
 # Python
 backend/.venv/
 .venv/

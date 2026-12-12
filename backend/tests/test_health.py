@@ -23,7 +23,7 @@ def test_health_endpoint_structure(client: TestClient) -> None:
     assert response.status_code == 200
     data = response.json()
     assert data["status"] in ("ok", "degraded")
-    assert data["database"] in ("connected", "disconnected")
+    assert data["storage"] in ("ready", "unavailable")
     assert data["service"] == "FinRisk API"
 
 

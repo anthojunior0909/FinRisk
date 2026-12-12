@@ -188,9 +188,9 @@ export function StressTestPage() {
     <div className="space-y-6">
       <div>
         <span className="inline-flex items-center rounded-full bg-rose-500/10 px-2.5 py-0.5 text-xs font-medium text-rose-300 ring-1 ring-rose-500/30">
-          Fase 5 · Stress Testing y Crisis Financieras
+          Pruebas de Estrés · Crisis Financieras
         </span>
-        <h1 className="mt-2 text-2xl font-bold tracking-tight text-white">
+        <h1 className="mt-2 font-mono text-2xl font-bold tracking-tight text-white">
           Simulador de Crisis y Escenarios Hipotéticos
         </h1>
         <p className="mt-1 text-sm text-slate-400">
@@ -200,13 +200,13 @@ export function StressTestPage() {
 
       {assets.length === 0 ? (
         <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-5 text-sm text-amber-200">
-          Agrega al menos un activo en <strong>Activos y Cartera</strong> (Fase 2) para ejecutar pruebas de estrés.
+          Agrega al menos un activo en <strong>Activos y Cartera</strong> para ejecutar pruebas de estrés.
         </div>
       ) : (
         <form onSubmit={handleRunSingle} className="space-y-5">
           {/* Cartera + Parámetros base */}
           <div className="grid gap-5 lg:grid-cols-12">
-            <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 lg:col-span-6">
+            <section className="oled-card rounded-2xl p-5 lg:col-span-6">
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
                   1. Cartera a Estresar
@@ -274,7 +274,7 @@ export function StressTestPage() {
               </div>
             </section>
 
-            <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 lg:col-span-6">
+            <section className="oled-card rounded-2xl p-5 lg:col-span-6">
               <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-300">
                 2. Parámetros de Simulación
               </h2>
@@ -284,7 +284,7 @@ export function StressTestPage() {
                   <input
                     type="number"
                     min={100}
-                    step={500}
+                    step="any"
                     value={initialCapital}
                     onChange={(e) => setInitialCapital(Number(e.target.value) || 10000)}
                     className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
@@ -332,7 +332,7 @@ export function StressTestPage() {
           </div>
 
           {/* Selector de crisis histórica o escenario personalizado */}
-          <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+          <section className="oled-card rounded-2xl p-5">
             <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-300">
               3. Selecciona Escenario de Crisis o Personalizado
             </h2>

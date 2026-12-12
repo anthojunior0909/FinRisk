@@ -1,82 +1,192 @@
-import { Activity, Cpu, Flame, LineChart, SlidersHorizontal } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  Activity,
+  ArrowUpRight,
+  Cpu,
+  Flame,
+  HardDrive,
+  History,
+  LineChart,
+  SlidersHorizontal,
+} from "lucide-react";
+import { apiClient } from "../api/client";
 import { SystemStatusCard } from "../components/SystemStatusCard";
+import type { ModuleKey } from "../types/api";
 
-const ROADMAP_CARDS = [
+interface DashboardPageProps {
+  onNavigate?: (module: ModuleKey) => void;
+}
+
+const MODULE_CARDS: {
+  key: ModuleKey;
+  tag: string;
+  title: string;
+  description: string;
+  accent: string;
+  icon: typeof LineChart;
+}[] = [
   {
-    phase: "Fase 2",
-    title: "Activos y Caché Histórico",
+    key: "assets",
+    tag: "Mercado",
+    title: "Activos y Precios Históricos",
     description:
-      "Búsqueda de tickers vía Yahoo Finance (yfinance) con almacenamiento local en MySQL para evitar consultas redundantes.",
+      "Consulta tickers de Yahoo Finance con almacenamiento en caché local y comparativa normalizada base 100.",
+    accent: "text-emerald-400 bg-emerald-500/10 ring-emerald-500/25",
     icon: LineChart,
   },
   {
-    phase: "Fase 3",
+    key: "monte-carlo",
+    tag: "Simulación",
     title: "Monte Carlo, VaR y CVaR",
     description:
-      "Simulación de miles de trayectorias correlacionadas y cálculo probabilístico de volatilidad, VaR y CVaR.",
+      "Simula miles de trayectorias correlacionadas (Cholesky + GBM) y visualiza Fan Chart y cola de riesgo.",
+    accent: "text-sky-400 bg-sky-500/10 ring-sky-500/25",
     icon: Activity,
   },
   {
-    phase: "Fase 4",
+    key: "optimization",
+    tag: "Optimización",
     title: "Backtracking y Las Vegas",
     description:
-      "Búsqueda exacta y aleatoria de distribuciones óptimas de inversión maximizando el retorno ajustado al riesgo.",
+      "Encuentra asignaciones óptimas con poda Branch-and-Bound y búsqueda aleatoria verificada sobre la Frontera Eficiente.",
+    accent: "text-violet-400 bg-violet-500/10 ring-violet-500/25",
     icon: SlidersHorizontal,
   },
   {
-    phase: "Fase 5",
-    title: "Crisis y Stress Testing",
+    key: "stress-test",
+    tag: "Estrés",
+    title: "Crisis y Escenarios Hipotéticos",
     description:
-      "Evaluación de carteras bajo choques históricos e hipotéticos de mercado con incrementos de volatilidad.",
+      "Somete tu cartera a crisis históricas o choques personalizados con contagio de correlaciones y saltos de volatilidad.",
+    accent: "text-rose-400 bg-rose-500/10 ring-rose-500/25",
     icon: Flame,
   },
   {
-    phase: "Fase 6",
-    title: "Paralelismo y Benchmarks",
+    key: "benchmarks",
+    tag: "Desempeño",
+    title: "Paralelismo y Tiempos",
     description:
-      "Comparativa de tiempos de ejecución y speedup entre implementaciones secuenciales y paralelas.",
+      "Mide Speedup, Eficiencia y Throughput multi-núcleo comparando los algoritmos sobre datos reales.",
+    accent: "text-amber-400 bg-amber-500/10 ring-amber-500/25",
     icon: Cpu,
   },
 ];
 
-export function DashboardPage() {
+export function DashboardPage({ onNavigate }: DashboardPageProps) {
+  const [cachedAssets, setCachedAssets] = useState<number | null>(null);
+  const [totalSimulations, setTotalSimulations] = useState<number | null>(null);
+  const [cpuCores, setCpuCores] = useState<number | null>(null);
+
+  useEffect(() => {
+    void Promise.allSettled([
+      apiClient.listAssets(),
+      apiClient.listSimulations(),
+      apiClient.getSystemInfo(),
+    ]).then(([assetsRes, simsRes, sysRes]) => {
+      if (assetsRes.status === "fulfilled") setCachedAssets(assetsRes.value.length);
+      if (simsRes.status === "fulfilled") setTotalSimulations(simsRes.value.length);
+      if (sysRes.status === "fulfilled") setCpuCores(sysRes.value.cpu_count);
+    });
+  }, []);
+
   return (
-    <div className="space-y-6">
-      <div>
-        <span className="inline-flex items-center rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-400 ring-1 ring-emerald-500/30">
-          FinRisk · 6 Módulos Operativos (Fases 1–6)
-        </span>
-        <h1 className="mt-2 text-2xl font-bold tracking-tight text-white">
-          Bienvenido a FinRisk
-        </h1>
-        <p className="mt-1 text-sm text-slate-400">
-          Plataforma de simulación de inversiones y análisis probabilístico de riesgo financiero.
-        </p>
-      </div>
+    <div className="animate-finrisk-in space-y-6">
+      <section className="oled-card relative overflow-hidden rounded-2xl p-6 sm:p-7">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-emerald-500/10 blur-3xl"
+        />
+        <div className="relative flex flex-wrap items-end justify-between gap-6">
+          <div className="max-w-2xl">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-medium text-emerald-300 ring-1 ring-emerald-500/30">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              Plataforma de Análisis Cuantitativo
+            </span>
+            <h1 className="mt-3 font-mono text-2xl font-bold tracking-tight text-white sm:text-3xl">
+              Análisis Probabilístico de Riesgo Financiero
+            </h1>
+            <p className="mt-2 text-sm leading-relaxed text-slate-400">
+              Simula carteras mediante{" "}
+              <strong className="font-medium text-slate-200">Monte Carlo</strong>, optimiza pesos con{" "}
+              <strong className="font-medium text-slate-200">Backtracking</strong> y{" "}
+              <strong className="font-medium text-slate-200">Las Vegas</strong>, ejecuta{" "}
+              <strong className="font-medium text-slate-200">pruebas de estrés</strong> y evalúa el{" "}
+              <strong className="font-medium text-slate-200">paralelismo multi-núcleo</strong>.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+            <div className="rounded-xl border border-slate-800 bg-[#080c1a] px-3.5 py-2.5 text-center">
+              <div className="flex items-center justify-center gap-1 text-[10px] uppercase tracking-wider text-slate-400">
+                <HardDrive className="h-3 w-3 text-emerald-400" aria-hidden="true" />
+                Activos
+              </div>
+              <p className="mt-1 font-mono text-lg font-bold tabular-nums text-white">
+                {cachedAssets ?? "—"}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-800 bg-[#080c1a] px-3.5 py-2.5 text-center">
+              <div className="flex items-center justify-center gap-1 text-[10px] uppercase tracking-wider text-slate-400">
+                <History className="h-3 w-3 text-sky-400" aria-hidden="true" />
+                Análisis
+              </div>
+              <p className="mt-1 font-mono text-lg font-bold tabular-nums text-white">
+                {totalSimulations ?? "—"}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-800 bg-[#080c1a] px-3.5 py-2.5 text-center">
+              <div className="flex items-center justify-center gap-1 text-[10px] uppercase tracking-wider text-slate-400">
+                <Cpu className="h-3 w-3 text-amber-400" aria-hidden="true" />
+                CPU
+              </div>
+              <p className="mt-1 font-mono text-lg font-bold tabular-nums text-white">
+                {cpuCores ? `${cpuCores}c` : "—"}
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <SystemStatusCard />
 
       <div>
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">
-          Módulos del Proyecto
-        </h2>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-xs font-semibold uppercase tracking-widest text-slate-400">
+            Herramientas de Análisis
+          </h2>
+          <span className="text-xs text-slate-500">Selecciona un módulo para comenzar</span>
+        </div>
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {ROADMAP_CARDS.map(({ phase, title, description, icon: Icon }) => (
-            <article
-              key={phase}
-              className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 transition hover:border-slate-700"
+          {MODULE_CARDS.map(({ key, tag, title, description, accent, icon: Icon }) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => onNavigate?.(key)}
+              className="oled-card oled-card-hover group flex flex-col justify-between rounded-2xl p-5 text-left"
             >
-              <div className="flex items-center justify-between">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-800 text-emerald-400">
-                  <Icon className="h-4 w-4" />
+              <div>
+                <div className="flex items-center justify-between">
+                  <div
+                    className={`flex h-10 w-10 items-center justify-center rounded-xl ring-1 ${accent}`}
+                  >
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-md bg-[#1a1e2f] px-2 py-0.5 font-mono text-[11px] font-medium text-slate-300">
+                      {tag}
+                    </span>
+                    <ArrowUpRight
+                      aria-hidden="true"
+                      className="h-4 w-4 text-slate-500 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-emerald-400"
+                    />
+                  </div>
                 </div>
-                <span className="rounded bg-slate-800 px-2 py-0.5 text-xs font-medium text-slate-300">
-                  {phase}
-                </span>
+                <h3 className="mt-4 text-base font-semibold text-white group-hover:text-emerald-300">
+                  {title}
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-400">{description}</p>
               </div>
-              <h3 className="mt-3 text-sm font-semibold text-white">{title}</h3>
-              <p className="mt-1 text-xs leading-relaxed text-slate-400">{description}</p>
-            </article>
+            </button>
           ))}
         </div>
       </div>

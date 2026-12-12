@@ -2,77 +2,37 @@
 
 **Simulador de inversiones y análisis probabilístico de riesgo financiero.**
 
-Aplicación web diseñada para analizar carteras de inversión mediante algoritmos probabilísticos y técnicas de diseño y análisis de algoritmos:
+Aplicación web cuantitativa para analizar y optimizar carteras de inversión:
 
-- Selección de activos financieros y descarga de precios históricos mediante Yahoo Finance (`yfinance`) con caché local en MySQL.
-- Simulación de miles de escenarios de mercado utilizando **Monte Carlo**.
-- Cálculo de riesgo de cartera: **VaR**, **CVaR**, **volatilidad** y **ratio de Sharpe**.
-- Búsqueda de distribuciones óptimas de inversión con **Backtracking** y algoritmos **Las Vegas**.
-- Simulación de crisis financieras y escenarios hipotéticos (*Stress Testing*).
-- Comparativa de tiempos de ejecución y evaluación de **paralelismo**.
+- **Activos y Caché Local:** descarga de precios históricos desde Yahoo Finance (`yfinance`) con caché local persistente en archivos JSON para evitar consultas externas innecesarias.
+- **Simulación Monte Carlo:** proyección de miles de escenarios correlacionados (Cholesky + GBM) y cálculo de **VaR**, **CVaR**, **volatilidad anualizada** y **ratio de Sharpe**.
+- **Optimización de Carteras:** búsqueda exacta con poda (**Backtracking**) y búsqueda aleatoria verificada (**Las Vegas**) sobre la Frontera Eficiente.
+- **Pruebas de Estrés:** simulación de crisis financieras históricas y escenarios hipotéticos con contagio de correlaciones.
+- **Rendimiento y Paralelismo:** medición de *Speedup*, *Eficiencia* (Ley de Amdahl) y comparativa de tiempos entre algoritmos.
 
 ## Arquitectura
 
 - **Frontend:** React + TypeScript + Vite + Tailwind CSS (`frontend/`)
-- **Backend:** Python + FastAPI + SQLAlchemy 2.0 + Alembic (`backend/`)
-- **Motor Algorítmico:** NumPy + SciPy + Multiprocessing (`backend/app/engine/`)
-- **Base de Datos:** MySQL 8.0 en Docker Compose (`docker-compose.yml`)
-- **API Externa:** Yahoo Finance (`yfinance`) con persistencia local en MySQL
-
-## Requisitos Previos
-
-- Docker Desktop (con Docker Compose)
-- Python 3.11+
-- Node.js 20+ y npm
+- **Backend:** Python + FastAPI (`backend/`)
+- **Motor Algorítmico:** NumPy + SciPy + `concurrent.futures` (`backend/app/engine/`)
+- **Almacenamiento Local:** Caché JSON persistente en `backend/data/` (sin servidor SQL ni Docker)
 
 ## Inicio Rápido
 
-1. **Variables de entorno**
-   ```powershell
-   Copy-Item .env.example .env
-   ```
-
-2. **Levantar MySQL 8.0**
-   ```powershell
-   docker compose up -d
-   ```
-
-3. **Backend (FastAPI)**
+1. **Backend (puerto 8000)**
    ```powershell
    cd backend
    python -m venv .venv
    .\.venv\Scripts\Activate.ps1
    pip install -r requirements.txt
-   alembic upgrade head
    uvicorn app.main:app --reload --port 8000
    ```
    Documentación interactiva: `http://localhost:8000/docs`
 
-4. **Frontend (React + Vite)**
+2. **Frontend (puerto 5173)**
    ```powershell
    cd frontend
    npm install
    npm run dev
    ```
    Aplicación web: `http://localhost:5173`
-
-## Estructura del Proyecto
-
-```text
-FinRisk/
-├── docker-compose.yml
-├── .env.example
-├── backend/
-│   ├── alembic/             # Migraciones de esquema MySQL
-│   ├── app/
-│   │   ├── api/v1/          # Endpoints REST versionados
-│   │   ├── core/            # Configuración (pydantic-settings)
-│   │   ├── db/              # Conexión SQLAlchemy
-│   │   ├── engine/          # Motor algorítmico (Monte Carlo, Backtracking, Las Vegas, Paralelismo)
-│   │   ├── models/          # Modelos ORM (Asset, HistoricalPrice, SimulationRun, SimulationResult)
-│   │   ├── schemas/         # Esquemas Pydantic
-│   │   └── services/        # Lógica de negocio y adaptador yfinance
-│   └── tests/               # Pruebas automatizadas (pytest)
-└── frontend/
-    └── src/                 # Dashboard y vistas en React + TypeScript + Tailwind
-```

@@ -109,9 +109,9 @@ export function OptimizationPage() {
     <div className="space-y-6">
       <div>
         <span className="inline-flex items-center rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-400 ring-1 ring-emerald-500/30">
-          Fase 4 · Backtracking con Poda vs. Algoritmo Las Vegas
+          Optimización de Carteras · Backtracking y Las Vegas
         </span>
-        <h1 className="mt-2 text-2xl font-bold tracking-tight text-white">
+        <h1 className="mt-2 font-mono text-2xl font-bold tracking-tight text-white">
           Optimización de Distribuciones de Cartera
         </h1>
         <p className="mt-1 text-sm text-slate-400">
@@ -121,11 +121,11 @@ export function OptimizationPage() {
 
       {assets.length < 2 ? (
         <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-5 text-sm text-amber-200">
-          Se necesitan al menos <strong>2 activos</strong> en caché MySQL. Agrega más activos en{" "}
-          <strong>Activos y Cartera</strong> (Fase 2).
+          Se necesitan al menos <strong>2 activos</strong> en tu catálogo. Agrega más activos en{" "}
+          <strong>Activos y Cartera</strong>.
         </div>
       ) : (
-        <form onSubmit={handleCompare} className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+        <form onSubmit={handleCompare} className="oled-card rounded-2xl p-5">
           <div className="mb-4">
             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
               1. Selecciona Activos ({selectedTickers.length} seleccionados, mínimo 2)
@@ -220,7 +220,7 @@ export function OptimizationPage() {
               Target Sharpe Las Vegas (auto si vacío)
               <input
                 type="number"
-                step={0.05}
+                step="any"
                 value={targetSharpeInput}
                 onChange={(e) => setTargetSharpeInput(e.target.value)}
                 placeholder="Auto: 95% del óptimo BT"
@@ -232,9 +232,9 @@ export function OptimizationPage() {
               Máx. iteraciones Las Vegas
               <input
                 type="number"
-                min={500}
+                min={100}
                 max={200000}
-                step={1000}
+                step={100}
                 value={maxIterations}
                 onChange={(e) => setMaxIterations(Number(e.target.value) || 25000)}
                 className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
@@ -245,7 +245,7 @@ export function OptimizationPage() {
               Tasa libre de riesgo (% anual)
               <input
                 type="number"
-                step={0.25}
+                step="any"
                 value={riskFreeRate}
                 onChange={(e) => setRiskFreeRate(Number(e.target.value) || 0)}
                 className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"

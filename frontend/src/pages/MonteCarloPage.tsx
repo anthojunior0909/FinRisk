@@ -198,9 +198,9 @@ export function MonteCarloPage() {
     <div className="space-y-6">
       <div>
         <span className="inline-flex items-center rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-400 ring-1 ring-emerald-500/30">
-          Fase 3 · Monte Carlo Correlacionado (Cholesky + GBM)
+          Simulación Probabilística · Cholesky + GBM
         </span>
-        <h1 className="mt-2 text-2xl font-bold tracking-tight text-white">
+        <h1 className="mt-2 font-mono text-2xl font-bold tracking-tight text-white">
           Simulación Monte Carlo y Análisis de Riesgo
         </h1>
         <p className="mt-1 text-sm text-slate-400">
@@ -210,15 +210,15 @@ export function MonteCarloPage() {
 
       {assets.length === 0 ? (
         <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-5 text-sm text-amber-200">
-          No hay activos guardados en MySQL todavía. Dirígete primero a{" "}
-          <strong>Activos y Cartera</strong> (Fase 2) para agregar al menos un activo (ej.{" "}
+          No hay activos guardados todavía. Dirígete primero a{" "}
+          <strong>Activos y Cartera</strong> para agregar al menos un activo (ej.{" "}
           <code className="font-mono">AAPL</code>, <code className="font-mono">MSFT</code>,{" "}
           <code className="font-mono">SPY</code>).
         </div>
       ) : (
         <form onSubmit={handleRunSimulation} className="grid gap-5 lg:grid-cols-12">
           {/* Panel izquierdo: Cartera y pesos */}
-          <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 lg:col-span-6">
+          <section className="oled-card rounded-2xl p-5 lg:col-span-6">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
                 1. Composición de la Cartera
@@ -266,7 +266,7 @@ export function MonteCarloPage() {
                           type="number"
                           min={0}
                           max={100}
-                          step={0.5}
+                          step="any"
                           value={pct}
                           onChange={(e) =>
                             setSelectedWeights((prev) => ({
@@ -311,7 +311,7 @@ export function MonteCarloPage() {
           </section>
 
           {/* Panel derecho: Parámetros de simulación */}
-          <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 lg:col-span-6">
+          <section className="oled-card rounded-2xl p-5 lg:col-span-6">
             <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-300">
               2. Parámetros de Simulación
             </h2>
@@ -333,7 +333,7 @@ export function MonteCarloPage() {
                 <input
                   type="number"
                   min={100}
-                  step={500}
+                  step="any"
                   value={initialCapital}
                   onChange={(e) => setInitialCapital(Number(e.target.value) || 1000)}
                   className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
@@ -388,7 +388,7 @@ export function MonteCarloPage() {
                 Tasa libre de riesgo (% anual)
                 <input
                   type="number"
-                  step={0.25}
+                  step="any"
                   value={riskFreeRate}
                   onChange={(e) => setRiskFreeRate(Number(e.target.value) || 0)}
                   className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
@@ -540,15 +540,20 @@ export function MonteCarloPage() {
         </div>
       )}
 
-      {/* Historial de simulaciones guardadas en MySQL */}
+      {/* Historial de simulaciones guardadas */}
       {historyList.length > 0 && (
-        <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+        <section className="oled-card rounded-2xl p-5">
           <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-slate-400">
             <History className="h-4 w-4" />
-            Historial de Simulaciones en MySQL ({historyList.length})
+            Historial de Simulaciones ({historyList.length})
           </h2>
 
-          <div className="overflow-x-auto">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Historial de simulaciones Monte Carlo"
+            className="table-wrapper"
+          >
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-800 uppercase text-slate-400">

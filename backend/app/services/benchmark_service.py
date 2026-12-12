@@ -2,10 +2,11 @@
 
 import os
 import platform
+from datetime import datetime
 
 import numpy as np
-from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.engine.backtracking import BacktrackingConfig, run_backtracking_optimization
 from app.engine.las_vegas import LasVegasConfig, run_las_vegas_optimization
 from app.engine.monte_carlo import MonteCarloConfig
@@ -13,7 +14,6 @@ from app.engine.parallelism import (
     benchmark_monte_carlo_scaling,
     get_recommended_worker_counts,
 )
-from app.models.simulation import SimulationResult, SimulationRun
 from app.schemas.benchmark import (
     AlgorithmComparisonItem,
     BenchmarkRequest,
@@ -23,13 +23,19 @@ from app.schemas.benchmark import (
 )
 from app.services.market_data import MarketDataProvider, default_market_data_provider
 from app.services.simulation_service import SimulationService
+from app.storage.local_store import LocalJSONStore
 
 
 class BenchmarkService:
-    """Evalúa escalabilidad paralela (Speedup/Eficiencia) y compara algoritmos en MySQL."""
+    """Evalúa escalabilidad paralela (Speedup/Eficiencia) y compara algoritmos."""
 
-    def __init__(self, provider: MarketDataProvider = default_market_data_provider) -> None:
-        self.simulation_service = SimulationService(provider=provider)
+    def __init__(
+        self,
+        provider: MarketDataProvider = default_market_data_provider,
+        store: LocalJSONStore | None = None,
+    ) -> None:
+        self.store = store or LocalJSONStore(settings.data_path)
+        self.simulation_service = SimulationService(provider=provider, store=self.store)
 
     def get_system_info(self) -> SystemInfoResponse:
         cores = os.cpu_count() or 1
@@ -40,16 +46,15 @@ class BenchmarkService:
             numpy_version=np.__version__,
         )
 
-    def run_benchmark(self, db: Session, request: BenchmarkRequest) -> BenchmarkResponse:
+    def run_benchmark(self, request: BenchmarkRequest) -> BenchmarkResponse:
         tickers = request.tickers
         n_assets = len(tickers)
         equal_weights = np.full(n_assets, 1.0 / n_assets, dtype=np.float64)
 
         log_returns, common_days = self.simulation_service._load_aligned_log_returns(
-            db=db, tickers=tickers, period=request.period
+            tickers=tickers, period=request.period
         )
 
-        # 1. Escalabilidad paralela Monte Carlo
         mc_cfg = MonteCarloConfig(
             num_simulations=request.num_simulations,
             horizon_days=request.horizon_days,
@@ -77,7 +82,6 @@ class BenchmarkService:
             for r in mc_bench.results
         ]
 
-        # 2. Comparativa transversal: Backtracking y Las Vegas sobre los mismos activos
         mean_annual = np.mean(log_returns, axis=0) * 252.0
         cov_annual = np.cov(log_returns, rowvar=False, ddof=1) * 252.0
         if cov_annual.ndim == 0:
@@ -160,41 +164,37 @@ class BenchmarkService:
             ),
         ]
 
-        sim_run = SimulationRun(
-            name=f"Benchmark ({', '.join(tickers)}) [{request.backend}]"[:150],
-            algorithm_type="benchmark",
-            parameters_json={
-                "tickers": tickers,
-                "backend": request.backend,
-                "num_simulations": request.num_simulations,
-                "horizon_days": request.horizon_days,
-                "historical_days_used": common_days,
-            },
-            execution_time_ms=best_mc.execution_time_ms,
-            num_workers=best_mc.num_workers,
-            status="COMPLETED",
+        saved = self.store.add_simulation(
+            {
+                "name": f"Benchmark ({', '.join(tickers)}) [{request.backend}]"[:150],
+                "algorithm_type": "benchmark",
+                "parameters": {
+                    "tickers": tickers,
+                    "backend": request.backend,
+                    "num_simulations": request.num_simulations,
+                    "horizon_days": request.horizon_days,
+                    "historical_days_used": common_days,
+                },
+                "execution_time_ms": best_mc.execution_time_ms,
+                "num_workers": best_mc.num_workers,
+                "status": "COMPLETED",
+                "expected_return": mc_bench.risk.expected_return,
+                "volatility": mc_bench.risk.volatility,
+                "var_95": mc_bench.risk.var_95,
+                "cvar_95": mc_bench.risk.cvar_95,
+                "sharpe_ratio": mc_bench.risk.sharpe_ratio,
+                "weights": {t: round(1.0 / n_assets, 4) for t in tickers},
+                "metrics": {
+                    "best_num_workers": mc_bench.best_num_workers,
+                    "max_speedup": mc_bench.max_speedup,
+                    "scaling_results": [p.model_dump() for p in scaling_points],
+                    "algorithm_comparison": [a.model_dump() for a in algo_comparison],
+                },
+            }
         )
-        sim_result = SimulationResult(
-            expected_return=mc_bench.risk.expected_return,
-            volatility=mc_bench.risk.volatility,
-            var_95=mc_bench.risk.var_95,
-            cvar_95=mc_bench.risk.cvar_95,
-            sharpe_ratio=mc_bench.risk.sharpe_ratio,
-            weights_json={t: round(1.0 / n_assets, 4) for t in tickers},
-            metrics_json={
-                "best_num_workers": mc_bench.best_num_workers,
-                "max_speedup": mc_bench.max_speedup,
-                "scaling_results": [p.model_dump() for p in scaling_points],
-                "algorithm_comparison": [a.model_dump() for a in algo_comparison],
-            },
-        )
-        sim_run.results.append(sim_result)
-        db.add(sim_run)
-        db.commit()
-        db.refresh(sim_run)
 
         return BenchmarkResponse(
-            simulation_id=sim_run.id,
+            simulation_id=int(saved["id"]),
             tickers=tickers,
             backend=request.backend,
             cpu_count=os.cpu_count() or 1,
@@ -204,5 +204,5 @@ class BenchmarkService:
             algorithm_comparison=algo_comparison,
             best_num_workers=mc_bench.best_num_workers,
             max_speedup=mc_bench.max_speedup,
-            created_at=sim_run.created_at,
+            created_at=datetime.fromisoformat(saved["created_at"]),
         )

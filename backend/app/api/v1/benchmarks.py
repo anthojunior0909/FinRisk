@@ -1,9 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
 
-from app.db.session import get_db
 from app.schemas.benchmark import BenchmarkRequest, BenchmarkResponse, SystemInfoResponse
 from app.services.benchmark_service import BenchmarkService
 from app.services.market_data import (
@@ -20,7 +18,6 @@ def get_benchmark_service() -> BenchmarkService:
     return BenchmarkService(provider=default_market_data_provider)
 
 
-DbSession = Annotated[Session, Depends(get_db)]
 BenchmarkServiceDep = Annotated[BenchmarkService, Depends(get_benchmark_service)]
 
 
@@ -41,11 +38,10 @@ def get_system_info_endpoint(service: BenchmarkServiceDep) -> SystemInfoResponse
 )
 def run_benchmark_endpoint(
     payload: BenchmarkRequest,
-    db: DbSession,
     service: BenchmarkServiceDep,
 ) -> BenchmarkResponse:
     try:
-        return service.run_benchmark(db=db, request=payload)
+        return service.run_benchmark(request=payload)
     except (ValueError, InsufficientHistoricalDataError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except TickerNotFoundError as exc:

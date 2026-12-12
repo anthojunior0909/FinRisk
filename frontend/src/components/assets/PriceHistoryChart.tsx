@@ -46,7 +46,7 @@ export function PriceHistoryChart({ history }: PriceHistoryChartProps) {
           {cache_hit ? (
             <>
               <Database className="h-3.5 w-3.5" />
-              Servido desde Caché MySQL (0 llamadas externas)
+              Servido desde Caché Local (0 llamadas externas)
             </>
           ) : (
             <>

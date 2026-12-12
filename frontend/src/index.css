@@ -1,1 +1,139 @@
 @import "tailwindcss";
+
+@theme {
+  --font-sans: "Fira Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Fira Code", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  color-scheme: dark;
+  --color-background: #020617;
+  --color-card: #0e1223;
+  --color-muted: #1a1e2f;
+  --color-border: #1e293b;
+  --color-accent: #22c55e;
+  --color-destructive: #ef4444;
+  --color-foreground: #f8fafc;
+  --color-muted-foreground: #94a3b8;
+  --scrollbar-thumb: #475569;
+  --scrollbar-track: #020617;
+
+  accent-color: var(--color-accent);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    background-image: radial-gradient(
+      ellipse 70% 45% at 50% -10%,
+      rgba(34, 197, 94, 0.08),
+      transparent 70%
+    );
+    background-attachment: fixed;
+  }
+
+  button:not(:disabled),
+  a[href],
+  select,
+  input[type="checkbox"],
+  input[type="range"] {
+    cursor: pointer;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  a:focus-visible,
+  [tabindex="0"]:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.oled-card {
+  background-color: rgba(14, 18, 35, 0.88);
+  border: 1px solid rgba(51, 65, 85, 0.55);
+  box-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px -12px rgba(0, 0, 0, 0.65);
+}
+
+.oled-card-hover {
+  transition: border-color 180ms ease, transform 180ms ease, background-color 180ms ease;
+}
+
+.oled-card-hover:hover {
+  border-color: rgba(34, 197, 94, 0.45);
+  background-color: rgba(18, 24, 46, 0.95);
+}
+
+/* Tablas responsivas accesibles con encabezados sticky */
+.table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(480px, 70vh);
+  container-type: inline-size;
+  border-radius: 0.5rem;
+}
+
+.table-wrapper table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.table-wrapper thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background-color: #0e1223;
+}
+
+@keyframes finriskFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-finrisk-in {
+  animation: finriskFadeIn 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-finrisk-in {
+    animation: none;
+  }
+  .oled-card-hover {
+    transition: none;
+  }
+}
+
+/* Fallback legacy para navegadores sin soporte nativo de scrollbar-color */
+@supports not (scrollbar-color: auto) {
+  :root,
+  .table-wrapper {
+    scrollbar-width: auto;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 999px;
+  }
+}

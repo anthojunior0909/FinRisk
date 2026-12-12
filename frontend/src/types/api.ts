@@ -3,7 +3,7 @@ export interface HealthResponse {
   service: string;
   version: string;
   environment: string;
-  database: "connected" | "disconnected";
+  storage: "ready" | "unavailable";
 }
 
 export type ModuleKey =
