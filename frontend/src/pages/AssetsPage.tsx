@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Database,
@@ -26,6 +26,8 @@ const PERIODS: { value: HistoryPeriod; label: string }[] = [
   { value: "5y", label: "5A" },
 ];
 
+const historyKey = (ticker: string, targetPeriod: HistoryPeriod) => `${ticker}:${targetPeriod}`;
+
 export function AssetsPage() {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [popular, setPopular] = useState<PopularAsset[]>([]);
@@ -34,11 +36,27 @@ export function AssetsPage() {
   const [selectedTicker, setSelectedTicker] = useState<string | null>(null);
   const [compareTickers, setCompareTickers] = useState<string[]>([]);
   const [histories, setHistories] = useState<Record<string, AssetHistoryResponse>>({});
+  const [deletingTickers, setDeletingTickers] = useState<Record<string, boolean>>({});
 
   const [loadingList, setLoadingList] = useState(true);
   const [addingTicker, setAddingTicker] = useState<string | null>(null);
-  const [loadingChart, setLoadingChart] = useState(false);
+  const [inFlightCharts, setInFlightCharts] = useState(0);
   const [error, setError] = useState<string | null>(null);
+
+  const mountedRef = useRef(true);
+  const historiesRef = useRef<Record<string, AssetHistoryResponse>>({});
+  const seqByKeyRef = useRef<Record<string, number>>({});
+
+  useEffect(() => {
+    historiesRef.current = histories;
+  }, [histories]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const loadAssets = useCallback(async () => {
     setLoadingList(true);
@@ -47,6 +65,7 @@ export function AssetsPage() {
         apiClient.listAssets(),
         apiClient.getPopularAssets(),
       ]);
+      if (!mountedRef.current) return;
       setAssets(savedList);
       setPopular(popularList);
       if (savedList.length > 0) {
@@ -57,9 +76,10 @@ export function AssetsPage() {
         setSelectedTicker(null);
       }
     } catch (err) {
+      if (!mountedRef.current) return;
       setError(err instanceof Error ? err.message : "Error cargando activos.");
     } finally {
-      setLoadingList(false);
+      if (mountedRef.current) setLoadingList(false);
     }
   }, []);
 
@@ -69,18 +89,28 @@ export function AssetsPage() {
 
   const fetchHistory = useCallback(
     async (ticker: string, targetPeriod: HistoryPeriod, forceRefresh = false) => {
-      setLoadingChart(true);
+      const key = historyKey(ticker, targetPeriod);
+      if (!forceRefresh && historiesRef.current[key]) {
+        return;
+      }
+      const nextSeq = (seqByKeyRef.current[key] ?? 0) + 1;
+      seqByKeyRef.current[key] = nextSeq;
+      setInFlightCharts((c) => c + 1);
       setError(null);
       try {
         const data = await apiClient.getAssetPrices(ticker, targetPeriod, forceRefresh);
-        setHistories((prev) => ({ ...prev, [ticker]: data }));
+        if (!mountedRef.current || seqByKeyRef.current[key] !== nextSeq) return;
+        setHistories((prev) => ({ ...prev, [key]: data }));
         setAssets((prev) =>
           prev.map((a) => (a.ticker === data.asset.ticker ? data.asset : a))
         );
       } catch (err) {
+        if (!mountedRef.current || seqByKeyRef.current[key] !== nextSeq) return;
         setError(err instanceof Error ? err.message : "Error obteniendo precios históricos.");
       } finally {
-        setLoadingChart(false);
+        if (mountedRef.current) {
+          setInFlightCharts((c) => Math.max(0, c - 1));
+        }
       }
     },
     []
@@ -101,20 +131,20 @@ export function AssetsPage() {
     setError(null);
     try {
       const created = await apiClient.addAsset(clean, period);
+      if (!mountedRef.current) return;
       setTickerInput("");
       setAssets((prev) => {
         const exists = prev.some((a) => a.ticker === created.ticker);
-        const next = exists
+        return exists
           ? prev.map((a) => (a.ticker === created.ticker ? created : a))
           : [...prev, created].sort((a, b) => a.ticker.localeCompare(b.ticker));
-        return next;
       });
       setSelectedTicker(created.ticker);
-      await fetchHistory(created.ticker, period, false);
     } catch (err) {
+      if (!mountedRef.current) return;
       setError(err instanceof Error ? err.message : `No se pudo agregar ${clean}.`);
     } finally {
-      setAddingTicker(null);
+      if (mountedRef.current) setAddingTicker(null);
     }
   };
 
@@ -124,39 +154,58 @@ export function AssetsPage() {
   };
 
   const handleDelete = async (ticker: string) => {
+    if (deletingTickers[ticker]) return;
+    setDeletingTickers((prev) => ({ ...prev, [ticker]: true }));
     setError(null);
     try {
       await apiClient.deleteAsset(ticker);
-      setAssets((prev) => prev.filter((a) => a.ticker !== ticker));
+      if (!mountedRef.current) return;
+      setAssets((prev) => {
+        const remaining = prev.filter((a) => a.ticker !== ticker);
+        setSelectedTicker((sel) => {
+          if (sel !== ticker) return sel;
+          return remaining.length > 0 ? remaining[0].ticker : null;
+        });
+        return remaining;
+      });
       setCompareTickers((prev) => prev.filter((t) => t !== ticker));
       setHistories((prev) => {
-        const next = { ...prev };
-        delete next[ticker];
+        const next: Record<string, AssetHistoryResponse> = {};
+        for (const [k, v] of Object.entries(prev)) {
+          if (!k.startsWith(`${ticker}:`)) next[k] = v;
+        }
         return next;
       });
-      setSelectedTicker((prev) => {
-        if (prev !== ticker) return prev;
-        const remaining = assets.filter((a) => a.ticker !== ticker);
-        return remaining.length > 0 ? remaining[0].ticker : null;
-      });
     } catch (err) {
+      if (!mountedRef.current) return;
       setError(err instanceof Error ? err.message : "Error eliminando activo.");
+    } finally {
+      if (mountedRef.current) {
+        setDeletingTickers((prev) => {
+          const next = { ...prev };
+          delete next[ticker];
+          return next;
+        });
+      }
     }
   };
 
-  const toggleCompare = async (ticker: string) => {
-    const isIncluded = compareTickers.includes(ticker);
-    if (isIncluded) {
-      setCompareTickers((prev) => prev.filter((t) => t !== ticker));
-      return;
-    }
-    setCompareTickers((prev) => [...prev, ticker]);
-    if (!histories[ticker] || histories[ticker].period !== period) {
-      await fetchHistory(ticker, period, false);
-    }
+  const toggleCompare = (ticker: string) => {
+    setCompareTickers((prev) =>
+      prev.includes(ticker) ? prev.filter((t) => t !== ticker) : [...prev, ticker]
+    );
   };
 
-  const activeHistory = selectedTicker ? histories[selectedTicker] : null;
+  const loadingChart = inFlightCharts > 0;
+  const activeHistory = selectedTicker ? histories[historyKey(selectedTicker, period)] ?? null : null;
+  const periodHistories = useMemo(() => {
+    const out: Record<string, AssetHistoryResponse> = {};
+    for (const ticker of compareTickers) {
+      const entry = histories[historyKey(ticker, period)];
+      if (entry) out[ticker] = entry;
+    }
+    return out;
+  }, [compareTickers, histories, period]);
   const savedSet = new Set(assets.map((a) => a.ticker));
 
   return (
@@ -361,8 +410,9 @@ export function AssetsPage() {
                           <button
                             type="button"
                             title="Eliminar activo y caché"
+                            disabled={Boolean(deletingTickers[asset.ticker])}
                             onClick={() => void handleDelete(asset.ticker)}
-                            className="rounded-md border border-slate-700 p-1.5 text-slate-400 hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-300"
+                            className="rounded-md border border-slate-700 p-1.5 text-slate-400 hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-40"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -431,7 +481,7 @@ export function AssetsPage() {
       )}
 
       {compareTickers.length >= 2 && (
-        <MultiAssetComparisonChart histories={histories} tickers={compareTickers} />
+        <MultiAssetComparisonChart histories={periodHistories} tickers={compareTickers} />
       )}
     </div>
   );

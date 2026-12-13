@@ -59,7 +59,7 @@ export function WeightComparisonChart({
                 borderRadius: "0.5rem",
                 fontSize: "12px",
               }}
-              formatter={(v: number) => [`${v.toFixed(2)}%`]}
+              formatter={(v: number, name: string) => [`${v.toFixed(2)}%`, name]}
             />
             <Legend wrapperStyle={{ fontSize: "12px" }} />
             <Bar dataKey="Backtracking" fill="#10b981" radius={[4, 4, 0, 0]} isAnimationActive={false} />

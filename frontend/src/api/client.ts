@@ -1,8 +1,12 @@
 import type {
   Asset,
   AssetHistoryResponse,
+  BacktestRequest,
+  BacktestResponse,
   BenchmarkRequest,
   BenchmarkResponse,
+  CompareModelsRequest,
+  CompareModelsResponse,
   CompareOptimizationRequest,
   CompareOptimizationResponse,
   HealthResponse,
@@ -83,6 +87,18 @@ export const apiClient = {
 
   runMonteCarlo: (payload: MonteCarloRequest) =>
     request<MonteCarloResponse>("/simulations/monte-carlo", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  compareSimulationModels: (payload: CompareModelsRequest) =>
+    request<CompareModelsResponse>("/simulations/compare-models", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  runVarBacktest: (payload: BacktestRequest) =>
+    request<BacktestResponse>("/simulations/backtest-var", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

@@ -150,6 +150,7 @@ def _cache_covers_range(
     asset: dict,
     start_date: date,
     end_date: date,
+    in_range_rows: list[dict] | None = None,
 ) -> bool:
     count = int(asset.get("cached_records", 0))
     first_str = asset.get("first_price_date")
@@ -170,7 +171,23 @@ def _cache_covers_range(
     covers_end = (max_cached >= (end_date - timedelta(days=4))) or (
         synced_today and end_date >= today_utc
     )
-    return covers_start and covers_end
+    if not (covers_start and covers_end):
+        return False
+
+    if in_range_rows is not None:
+        if not in_range_rows:
+            return False
+        range_first = date.fromisoformat(in_range_rows[0]["price_date"])
+        range_last = date.fromisoformat(in_range_rows[-1]["price_date"])
+        if range_first > (start_date + timedelta(days=7)):
+            return False
+        if not (
+            range_last >= (end_date - timedelta(days=7))
+            or (synced_today and end_date >= today_utc)
+        ):
+            return False
+
+    return True
 
 
 class AssetService:
@@ -250,7 +267,14 @@ class AssetService:
             synced_rows = self.store.upsert_prices(metadata.ticker, _bars_to_dicts(bars))
             asset = self.store.get_asset(metadata.ticker)
         else:
-            if not force_refresh and _cache_covers_range(asset, resolved_start, resolved_end):
+            cached_slice = (
+                self.store.get_prices(symbol, start_date=resolved_start, end_date=resolved_end)
+                if not force_refresh
+                else None
+            )
+            if not force_refresh and _cache_covers_range(
+                asset, resolved_start, resolved_end, in_range_rows=cached_slice
+            ):
                 cache_hit = True
             else:
                 bars = self.provider.fetch_historical_prices(symbol, resolved_start, resolved_end)

@@ -42,6 +42,9 @@ class BacktrackingRequest(BaseModel):
     objective: OptimizationObjective = Field(default="max_sharpe")
     max_volatility: float | None = Field(default=None, gt=0.0)
     min_return: float | None = Field(default=None)
+    use_shrinkage: bool = Field(default=False)
+    return_shrinkage: float = Field(default=0.35, ge=0.0, le=1.0)
+    cov_shrinkage: float = Field(default=0.20, ge=0.0, le=1.0)
 
     @field_validator("tickers")
     @classmethod
@@ -76,6 +79,9 @@ class LasVegasRequest(BaseModel):
     risk_free_rate: float = Field(default=0.04, ge=-0.1, le=0.5)
     max_volatility: float | None = Field(default=None, gt=0.0)
     min_return: float | None = Field(default=None)
+    use_shrinkage: bool = Field(default=False)
+    return_shrinkage: float = Field(default=0.35, ge=0.0, le=1.0)
+    cov_shrinkage: float = Field(default=0.20, ge=0.0, le=1.0)
     seed: int | None = Field(default=None, ge=0, le=2_147_483_647)
 
     @field_validator("tickers")
@@ -110,8 +116,13 @@ class CompareOptimizationRequest(BaseModel):
     objective: OptimizationObjective = Field(default="max_sharpe")
     max_volatility: float | None = Field(default=None, gt=0.0)
     min_return: float | None = Field(default=None)
+    use_shrinkage: bool = Field(default=False)
+    return_shrinkage: float = Field(default=0.35, ge=0.0, le=1.0)
+    cov_shrinkage: float = Field(default=0.20, ge=0.0, le=1.0)
     target_sharpe: float | None = Field(
         default=None,
+        ge=-5.0,
+        le=10.0,
         description="Si se omite, se usa el 95% del Sharpe óptimo hallado por Backtracking.",
     )
     max_iterations: int = Field(default=25_000, ge=100, le=200_000)

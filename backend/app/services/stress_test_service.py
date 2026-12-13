@@ -180,16 +180,22 @@ class StressTestService:
         log_returns, _ = self.simulation_service._load_aligned_log_returns(
             tickers=tickers, period=request.period
         )
+        shared_seed = (
+            int(request.seed)
+            if request.seed is not None
+            else int(np.random.SeedSequence().entropy % (2**31 - 1))
+        )
         config = MonteCarloConfig(
             num_simulations=request.num_simulations,
             horizon_days=request.horizon_days,
             initial_capital=request.initial_capital,
             risk_free_rate=request.risk_free_rate,
-            seed=request.seed,
+            seed=shared_seed,
         )
 
         items: list[StressBatteryItem] = []
         baseline_risk_resp: RiskMetricsResponse | None = None
+        precomputed_baseline = None
 
         for scenario in PRESET_SCENARIOS.values():
             out = run_stress_test(
@@ -198,8 +204,10 @@ class StressTestService:
                 tickers=tickers,
                 scenario=scenario,
                 config=config,
+                precomputed_baseline=precomputed_baseline,
             )
-            if baseline_risk_resp is None:
+            if precomputed_baseline is None:
+                precomputed_baseline = (out.baseline_risk, out.baseline_percentiles)
                 baseline_risk_resp = RiskMetricsResponse(**asdict(out.baseline_risk))
             items.append(
                 StressBatteryItem(

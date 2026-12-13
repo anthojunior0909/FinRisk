@@ -226,7 +226,7 @@ def benchmark_monte_carlo_scaling(
             )
         )
 
-    best = max(results, key=lambda r: r.speedup)
+    best = min(results, key=lambda r: r.execution_time_ms)
     return ParallelMonteCarloOutput(
         results=results,
         best_num_workers=best.num_workers,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, HardDrive, RefreshCw, Server, XCircle } from "lucide-react";
 import { apiClient } from "../api/client";
 import type { HealthResponse } from "../types/api";
@@ -7,18 +7,28 @@ export function SystemStatusCard() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const fetchStatus = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const data = await apiClient.getHealth();
+      if (!mountedRef.current) return;
       setHealth(data);
     } catch (err) {
+      if (!mountedRef.current) return;
       setHealth(null);
       setError(err instanceof Error ? err.message : "No se pudo conectar con el servidor");
     } finally {
-      setLoading(false);
+      if (mountedRef.current) setLoading(false);
     }
   }, []);
 

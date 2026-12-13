@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   Clock,
@@ -36,7 +36,8 @@ export function StressTestPage() {
 
   // Parámetros de simulación
   const [period, setPeriod] = useState<HistoryPeriod>("1y");
-  const [initialCapital, setInitialCapital] = useState(10_000);
+  const [initialCapitalInput, setInitialCapitalInput] = useState("10000");
+  const formRef = useRef<HTMLFormElement | null>(null);
   const [numSimulations, setNumSimulations] = useState(5_000);
   const [horizonDays, setHorizonDays] = useState(252);
 
@@ -47,35 +48,36 @@ export function StressTestPage() {
   const [runningBattery, setRunningBattery] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadInit = useCallback(async () => {
-    setLoadingInit(true);
-    try {
-      const [assetList, presetList] = await Promise.all([
-        apiClient.listAssets(),
-        apiClient.getStressPresets(),
-      ]);
-      setAssets(assetList);
-      setPresets(presetList);
-      if (assetList.length > 0) {
-        const pick = assetList.slice(0, Math.min(3, assetList.length));
-        const eq = Number((100 / pick.length).toFixed(2));
-        const initW: Record<string, number> = {};
-        pick.forEach((a, idx) => {
-          initW[a.ticker] =
-            idx === pick.length - 1 ? Number((100 - eq * (pick.length - 1)).toFixed(2)) : eq;
-        });
-        setSelectedWeights(initW);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Error cargando escenarios.");
-    } finally {
-      setLoadingInit(false);
-    }
-  }, []);
-
   useEffect(() => {
-    void loadInit();
-  }, [loadInit]);
+    let cancelled = false;
+    setLoadingInit(true);
+    void Promise.all([apiClient.listAssets(), apiClient.getStressPresets()])
+      .then(([assetList, presetList]) => {
+        if (cancelled) return;
+        setAssets(assetList);
+        setPresets(presetList);
+        if (assetList.length > 0) {
+          const pick = assetList.slice(0, Math.min(3, assetList.length));
+          const eq = Number((100 / pick.length).toFixed(2));
+          const initW: Record<string, number> = {};
+          pick.forEach((a, idx) => {
+            initW[a.ticker] =
+              idx === pick.length - 1 ? Number((100 - eq * (pick.length - 1)).toFixed(2)) : eq;
+          });
+          setSelectedWeights(initW);
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(err instanceof Error ? err.message : "Error cargando escenarios.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingInit(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const activeTickers = Object.keys(selectedWeights);
   const totalPct = activeTickers.reduce((sum, t) => sum + (selectedWeights[t] || 0), 0);
@@ -124,6 +126,11 @@ export function StressTestPage() {
       setError("Los pesos de la cartera deben sumar 100%.");
       return;
     }
+    const initialCapital = Number(initialCapitalInput);
+    if (!Number.isFinite(initialCapital) || initialCapital < 100) {
+      setError("El capital inicial debe ser al menos $100 USD.");
+      return;
+    }
     setRunningSingle(true);
     setError(null);
     try {
@@ -151,8 +158,14 @@ export function StressTestPage() {
   };
 
   const handleRunBattery = async () => {
+    if (formRef.current && !formRef.current.reportValidity()) return;
     if (!weightsValid) {
       setError("Los pesos de la cartera deben sumar 100%.");
+      return;
+    }
+    const initialCapital = Number(initialCapitalInput);
+    if (!Number.isFinite(initialCapital) || initialCapital < 100) {
+      setError("El capital inicial debe ser al menos $100 USD.");
       return;
     }
     setRunningBattery(true);
@@ -203,7 +216,7 @@ export function StressTestPage() {
           Agrega al menos un activo en <strong>Activos y Cartera</strong> para ejecutar pruebas de estrés.
         </div>
       ) : (
-        <form onSubmit={handleRunSingle} className="space-y-5">
+        <form ref={formRef} onSubmit={handleRunSingle} className="space-y-5">
           {/* Cartera + Parámetros base */}
           <div className="grid gap-5 lg:grid-cols-12">
             <section className="oled-card rounded-2xl p-5 lg:col-span-6">
@@ -285,8 +298,8 @@ export function StressTestPage() {
                     type="number"
                     min={100}
                     step="any"
-                    value={initialCapital}
-                    onChange={(e) => setInitialCapital(Number(e.target.value) || 10000)}
+                    value={initialCapitalInput}
+                    onChange={(e) => setInitialCapitalInput(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
                   />
                 </label>
@@ -516,7 +529,14 @@ export function StressTestPage() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
               <p className="text-xs text-slate-400">Impacto en Mediana Final</p>
-              <p className="mt-1 text-xl font-bold text-rose-400">
+              <p
+                className={`mt-1 text-xl font-bold ${
+                  stressResult.impact.median_delta_pct >= 0
+                    ? "text-emerald-400"
+                    : "text-rose-400"
+                }`}
+              >
+                {stressResult.impact.median_delta_pct >= 0 ? "+" : ""}
                 {stressResult.impact.median_delta_pct.toFixed(2)}%
               </p>
               <p className="mt-0.5 text-[11px] text-slate-400">

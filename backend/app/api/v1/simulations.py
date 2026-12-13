@@ -3,6 +3,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from app.schemas.simulation import (
+    BacktestRequest,
+    BacktestResponse,
+    CompareModelsRequest,
+    CompareModelsResponse,
     MonteCarloRequest,
     MonteCarloResponse,
     SimulationRunSummary,
@@ -31,7 +35,7 @@ SimulationServiceDep = Annotated[SimulationService, Depends(get_simulation_servi
     "/monte-carlo",
     response_model=MonteCarloResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Ejecutar simulación Monte Carlo de cartera y persistir resultados",
+    summary="Ejecutar simulación Monte Carlo (GBM, t-Student, Markov o GARCH)",
 )
 def run_monte_carlo_endpoint(
     payload: MonteCarloRequest,
@@ -39,7 +43,47 @@ def run_monte_carlo_endpoint(
 ) -> MonteCarloResponse:
     try:
         return service.run_monte_carlo(request=payload)
-    except InsufficientHistoricalDataError as exc:
+    except (ValueError, InsufficientHistoricalDataError) as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except TickerNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except MarketDataUpstreamError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+
+
+@router.post(
+    "/compare-models",
+    response_model=CompareModelsResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Comparar GBM, t-Student, Markov y GARCH(1,1) sobre la misma cartera",
+)
+def compare_models_endpoint(
+    payload: CompareModelsRequest,
+    service: SimulationServiceDep,
+) -> CompareModelsResponse:
+    try:
+        return service.compare_models(request=payload)
+    except (ValueError, InsufficientHistoricalDataError) as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except TickerNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except MarketDataUpstreamError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+
+
+@router.post(
+    "/backtest-var",
+    response_model=BacktestResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Ejecutar backtesting out-of-sample de VaR con Prueba de Kupiec",
+)
+def backtest_var_endpoint(
+    payload: BacktestRequest,
+    service: SimulationServiceDep,
+) -> BacktestResponse:
+    try:
+        return service.run_backtest_var(request=payload)
+    except (ValueError, InsufficientHistoricalDataError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except TickerNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc

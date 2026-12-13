@@ -1,10 +1,12 @@
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
   AlertCircle,
+  CheckSquare,
   Clock,
   Equal,
   History,
+  Layers,
   Loader2,
   Play,
   ShieldAlert,
@@ -12,12 +14,18 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { apiClient } from "../api/client";
+import { BacktestVarChart } from "../components/simulation/BacktestVarChart";
 import { FanChart } from "../components/simulation/FanChart";
+import { ModelComparisonChart } from "../components/simulation/ModelComparisonChart";
 import { ReturnDistributionChart } from "../components/simulation/ReturnDistributionChart";
 import type {
   Asset,
+  BacktestResponse,
+  CompareModelsResponse,
   HistoryPeriod,
   MonteCarloResponse,
+  RebalanceFrequency,
+  SimulationModelType,
   SimulationRunSummary,
 } from "../types/api";
 
@@ -34,18 +42,36 @@ export function MonteCarloPage() {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [selectedWeights, setSelectedWeights] = useState<Record<string, number>>({});
   const [simName, setSimName] = useState("");
-  const [initialCapital, setInitialCapital] = useState(10_000);
+  const [initialCapitalInput, setInitialCapitalInput] = useState("10000");
   const [numSimulations, setNumSimulations] = useState(10_000);
   const [horizonDays, setHorizonDays] = useState(252);
   const [period, setPeriod] = useState<HistoryPeriod>("1y");
-  const [riskFreeRate, setRiskFreeRate] = useState(4.0);
+  const [riskFreeRateInput, setRiskFreeRateInput] = useState("4");
   const [seedInput, setSeedInput] = useState("");
   const [useAntithetic, setUseAntithetic] = useState(true);
+  const [modelType, setModelType] = useState<SimulationModelType>("gbm");
+  const [studentTDfInput, setStudentTDfInput] = useState("");
+  const [commissionBpsInput, setCommissionBpsInput] = useState("0");
+  const [rebalanceFreq, setRebalanceFreq] = useState<RebalanceFrequency>("none");
+  const [taxRatePctInput, setTaxRatePctInput] = useState("0");
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const [result, setResult] = useState<MonteCarloResponse | null>(null);
+  const [comparison, setComparison] = useState<CompareModelsResponse | null>(null);
+  const [backtest, setBacktest] = useState<BacktestResponse | null>(null);
   const [historyList, setHistoryList] = useState<SimulationRunSummary[]>([]);
   const [loadingInit, setLoadingInit] = useState(true);
   const [running, setRunning] = useState(false);
+  const [comparing, setComparing] = useState(false);
+  const [backtesting, setBacktesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadInitialData = useCallback(async () => {
@@ -73,12 +99,14 @@ export function MonteCarloPage() {
 
       if (simList.length > 0) {
         const latest = await apiClient.getSimulation(simList[0].id);
+        if (!mountedRef.current) return;
         setResult(latest);
       }
     } catch (err) {
+      if (!mountedRef.current) return;
       setError(err instanceof Error ? err.message : "Error cargando datos iniciales.");
     } finally {
-      setLoadingInit(false);
+      if (mountedRef.current) setLoadingInit(false);
     }
   }, []);
 
@@ -125,10 +153,65 @@ export function MonteCarloPage() {
     setSelectedWeights(next);
   };
 
+  const parseNumericParams = ():
+    | { error: string }
+    | {
+        error: null;
+        initialCapital: number;
+        riskFreeRate: number;
+        commissionBps: number;
+        taxRatePct: number;
+        parsedSeed: number | null;
+        parsedDf: number | null;
+      } => {
+    const initialCapital = Number(initialCapitalInput);
+    const riskFreeRate = Number(riskFreeRateInput);
+    const commissionBps = commissionBpsInput.trim() === "" ? 0 : Number(commissionBpsInput);
+    const taxRatePct = taxRatePctInput.trim() === "" ? 0 : Number(taxRatePctInput);
+    const parsedSeed = seedInput.trim() === "" ? null : Number(seedInput);
+    const parsedDf = studentTDfInput.trim() === "" ? null : Number(studentTDfInput);
+
+    if (!Number.isFinite(initialCapital) || initialCapital < 100) {
+      return { error: "El capital inicial debe ser al menos $100 USD." };
+    }
+    if (!Number.isFinite(riskFreeRate) || riskFreeRate < -10 || riskFreeRate > 50) {
+      return { error: "La tasa libre de riesgo debe estar entre -10% y 50%." };
+    }
+    if (!Number.isFinite(commissionBps) || commissionBps < 0 || commissionBps > 500) {
+      return { error: "La comisión debe estar entre 0 y 500 bps." };
+    }
+    if (!Number.isFinite(taxRatePct) || taxRatePct < 0 || taxRatePct > 60) {
+      return { error: "El impuesto sobre ganancias debe estar entre 0% y 60%." };
+    }
+    if (
+      parsedSeed !== null &&
+      (!Number.isInteger(parsedSeed) || parsedSeed < 0 || parsedSeed > 2_147_483_647)
+    ) {
+      return { error: "La semilla debe ser un entero entre 0 y 2,147,483,647." };
+    }
+    if (parsedDf !== null && (!Number.isFinite(parsedDf) || parsedDf < 2.5 || parsedDf > 100)) {
+      return { error: "Los grados de libertad (ν) deben estar entre 2.5 y 100." };
+    }
+    return {
+      error: null,
+      initialCapital,
+      riskFreeRate,
+      commissionBps,
+      taxRatePct,
+      parsedSeed,
+      parsedDf,
+    };
+  };
+
   const handleRunSimulation = async (e: FormEvent) => {
     e.preventDefault();
     if (!weightsValid) {
       setError("Los pesos de la cartera deben sumar 100%.");
+      return;
+    }
+    const parsed = parseNumericParams();
+    if (parsed.error !== null) {
+      setError(parsed.error);
       return;
     }
 
@@ -141,18 +224,22 @@ export function MonteCarloPage() {
           decimalWeights[ticker] = pct / 100;
         }
       }
-      const parsedSeed = seedInput.trim() === "" ? null : Number(seedInput);
 
       const response = await apiClient.runMonteCarlo({
         name: simName.trim() || undefined,
         weights: decimalWeights,
         period,
-        initial_capital: initialCapital,
+        initial_capital: parsed.initialCapital,
         num_simulations: numSimulations,
         horizon_days: horizonDays,
-        risk_free_rate: riskFreeRate / 100,
-        seed: Number.isFinite(parsedSeed) ? parsedSeed : null,
+        risk_free_rate: parsed.riskFreeRate / 100,
+        seed: parsed.parsedSeed,
         use_antithetic: useAntithetic,
+        model_type: modelType,
+        student_t_df: modelType === "student_t" ? parsed.parsedDf : null,
+        commission_bps: parsed.commissionBps,
+        rebalance_frequency: rebalanceFreq,
+        capital_gains_tax_rate: parsed.taxRatePct / 100,
       });
 
       setResult(response);
@@ -162,6 +249,73 @@ export function MonteCarloPage() {
       setError(err instanceof Error ? err.message : "Error ejecutando simulación.");
     } finally {
       setRunning(false);
+    }
+  };
+
+  const handleCompareModels = async () => {
+    if (formRef.current && !formRef.current.reportValidity()) return;
+    if (!weightsValid) {
+      setError("Los pesos de la cartera deben sumar 100%.");
+      return;
+    }
+    const parsed = parseNumericParams();
+    if (parsed.error !== null) {
+      setError(parsed.error);
+      return;
+    }
+    setComparing(true);
+    setError(null);
+    try {
+      const decimalWeights: Record<string, number> = {};
+      for (const [ticker, pct] of Object.entries(selectedWeights)) {
+        if (pct > 0) decimalWeights[ticker] = pct / 100;
+      }
+      const res = await apiClient.compareSimulationModels({
+        weights: decimalWeights,
+        period,
+        initial_capital: parsed.initialCapital,
+        num_simulations: Math.min(numSimulations, 15_000),
+        horizon_days: horizonDays,
+        risk_free_rate: parsed.riskFreeRate / 100,
+        seed: parsed.parsedSeed ?? 42,
+        use_antithetic: useAntithetic,
+        student_t_df: parsed.parsedDf,
+      });
+      setComparison(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error comparando modelos.");
+    } finally {
+      setComparing(false);
+    }
+  };
+
+  const handleRunBacktest = async () => {
+    if (formRef.current && !formRef.current.reportValidity()) return;
+    if (!weightsValid) {
+      setError("Los pesos de la cartera deben sumar 100%.");
+      return;
+    }
+    setBacktesting(true);
+    setError(null);
+    try {
+      const decimalWeights: Record<string, number> = {};
+      for (const [ticker, pct] of Object.entries(selectedWeights)) {
+        if (pct > 0) decimalWeights[ticker] = pct / 100;
+      }
+      const btModel =
+        modelType === "student_t" ? "student_t" : modelType === "garch" ? "ewma" : "normal";
+      const res = await apiClient.runVarBacktest({
+        weights: decimalWeights,
+        period: period === "6mo" ? "1y" : period,
+        model: btModel,
+        estimation_window: 60,
+        confidence_level: 0.95,
+      });
+      setBacktest(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error ejecutando backtesting de VaR.");
+    } finally {
+      setBacktesting(false);
     }
   };
 
@@ -218,7 +372,7 @@ export function MonteCarloPage() {
           <code className="font-mono">SPY</code>).
         </div>
       ) : (
-        <form onSubmit={handleRunSimulation} className="grid gap-5 lg:grid-cols-12">
+        <form ref={formRef} onSubmit={handleRunSimulation} className="grid gap-5 lg:grid-cols-12">
           {/* Panel izquierdo: Cartera y pesos */}
           <section className="oled-card rounded-2xl p-5 lg:col-span-6">
             <div className="mb-3 flex items-center justify-between">
@@ -320,6 +474,36 @@ export function MonteCarloPage() {
 
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block text-xs text-slate-400 sm:col-span-2">
+                Modelo Estocástico
+                <select
+                  value={modelType}
+                  onChange={(e) => setModelType(e.target.value as SimulationModelType)}
+                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                >
+                  <option value="gbm">GBM Clásico (Normal Correlacionado)</option>
+                  <option value="student_t">Distribución t de Student (Colas Pesadas)</option>
+                  <option value="markov_regime">Regímenes de Mercado (Markov: Normal / Crisis / Recup.)</option>
+                  <option value="garch">Volatilidad Dinámica GARCH(1,1)</option>
+                </select>
+              </label>
+
+              {modelType === "student_t" && (
+                <label className="block text-xs text-slate-400 sm:col-span-2">
+                  Grados de libertad ν (auto-estimado por curtosis si se deja vacío)
+                  <input
+                    type="number"
+                    min={3}
+                    max={50}
+                    step="any"
+                    value={studentTDfInput}
+                    onChange={(e) => setStudentTDfInput(e.target.value)}
+                    placeholder="Auto (ej. 4 a 8 para colas pesadas)"
+                    className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                  />
+                </label>
+              )}
+
+              <label className="block text-xs text-slate-400 sm:col-span-2">
                 Nombre de la simulación (opcional)
                 <input
                   type="text"
@@ -336,8 +520,8 @@ export function MonteCarloPage() {
                   type="number"
                   min={100}
                   step="any"
-                  value={initialCapital}
-                  onChange={(e) => setInitialCapital(Number(e.target.value) || 1000)}
+                  value={initialCapitalInput}
+                  onChange={(e) => setInitialCapitalInput(e.target.value)}
                   className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
                 />
               </label>
@@ -390,9 +574,11 @@ export function MonteCarloPage() {
                 Tasa libre de riesgo (% anual)
                 <input
                   type="number"
+                  min={-10}
+                  max={50}
                   step="any"
-                  value={riskFreeRate}
-                  onChange={(e) => setRiskFreeRate(Number(e.target.value) || 0)}
+                  value={riskFreeRateInput}
+                  onChange={(e) => setRiskFreeRateInput(e.target.value)}
                   className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
                 />
               </label>
@@ -401,6 +587,9 @@ export function MonteCarloPage() {
                 Semilla aleatoria (opcional)
                 <input
                   type="number"
+                  min={0}
+                  max={2147483647}
+                  step={1}
                   value={seedInput}
                   onChange={(e) => setSeedInput(e.target.value)}
                   placeholder="Ej. 42"
@@ -418,25 +607,91 @@ export function MonteCarloPage() {
                   Reducción de varianza con <strong>Antithetic Variates</strong> (Z y −Z emparejados)
                 </span>
               </label>
+
+              {/* Fricciones reales de mercado */}
+              <div className="grid gap-2.5 rounded-xl border border-slate-800 bg-[#080c1a] p-3 sm:col-span-2 sm:grid-cols-3">
+                <label className="block text-[11px] text-slate-400">
+                  Comisión (bps)
+                  <input
+                    type="number"
+                    min={0}
+                    max={500}
+                    step="any"
+                    value={commissionBpsInput}
+                    onChange={(e) => setCommissionBpsInput(e.target.value)}
+                    className="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                  />
+                </label>
+                <label className="block text-[11px] text-slate-400">
+                  Rebalanceo
+                  <select
+                    value={rebalanceFreq}
+                    onChange={(e) => setRebalanceFreq(e.target.value as RebalanceFrequency)}
+                    className="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                  >
+                    <option value="none">Sin rebalanceo</option>
+                    <option value="monthly">Mensual (21d)</option>
+                    <option value="quarterly">Trimestral (63d)</option>
+                  </select>
+                </label>
+                <label className="block text-[11px] text-slate-400">
+                  Impuesto ganancias (%)
+                  <input
+                    type="number"
+                    min={0}
+                    max={60}
+                    step="any"
+                    value={taxRatePctInput}
+                    onChange={(e) => setTaxRatePctInput(e.target.value)}
+                    className="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                  />
+                </label>
+              </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={running || !weightsValid}
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50"
-            >
-              {running ? (
-                <>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                type="submit"
+                disabled={running || comparing || backtesting || !weightsValid}
+                className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50"
+              >
+                {running ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Simulando...
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-4 w-4" />
+                    Ejecutar Simulación
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleCompareModels()}
+                disabled={running || comparing || backtesting || !weightsValid}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2.5 text-xs font-semibold text-slate-100 transition hover:bg-slate-700 disabled:opacity-50"
+              >
+                {comparing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Layers className="h-4 w-4" />}
+                Comparar 4 Modelos
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleRunBacktest()}
+                disabled={running || comparing || backtesting || !weightsValid}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20 disabled:opacity-50"
+              >
+                {backtesting ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Simulando {numSimulations.toLocaleString()} escenarios...
-                </>
-              ) : (
-                <>
-                  <Play className="h-4 w-4" />
-                  Ejecutar Simulación Monte Carlo
-                </>
-              )}
-            </button>
+                ) : (
+                  <CheckSquare className="h-4 w-4" />
+                )}
+                Validar VaR (Kupiec)
+              </button>
+            </div>
           </section>
         </form>
       )}
@@ -552,8 +807,92 @@ export function MonteCarloPage() {
             initialCapital={result.initial_capital}
             p5FinalValue={result.risk.p5_final_value}
           />
+
+          {result.friction_summary && (
+            <div className="oled-card rounded-2xl p-4 text-xs text-slate-300">
+              <p className="font-semibold uppercase tracking-wider text-amber-300">
+                Impacto de Fricciones Reales (Comisiones · Rebalanceo · Impuestos)
+              </p>
+              <div className="mt-2 grid gap-2.5 sm:grid-cols-4 font-mono tabular-nums">
+                <div className="rounded-lg bg-[#080c1a] p-2.5">
+                  <span className="font-sans text-[11px] text-slate-400">Mediana Bruta</span>
+                  <p className="mt-0.5 text-sm font-bold text-slate-200">
+                    ${result.friction_summary.gross_median_final.toLocaleString()}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-[#080c1a] p-2.5">
+                  <span className="font-sans text-[11px] text-slate-400">Mediana Neta</span>
+                  <p className="mt-0.5 text-sm font-bold text-emerald-300">
+                    ${result.friction_summary.net_median_final.toLocaleString()}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-[#080c1a] p-2.5">
+                  <span className="font-sans text-[11px] text-slate-400">Comisiones / Imp. Prom.</span>
+                  <p className="mt-0.5 text-sm font-bold text-amber-300">
+                    ${result.friction_summary.avg_commission_cost.toFixed(0)} / $
+                    {result.friction_summary.avg_tax_cost.toFixed(0)}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-[#080c1a] p-2.5">
+                  <span className="font-sans text-[11px] text-slate-400">Arrastre Total</span>
+                  <p
+                    className={`mt-0.5 text-sm font-bold ${
+                      result.friction_summary.total_friction_drag_pct > 0
+                        ? "text-rose-400"
+                        : "text-emerald-400"
+                    }`}
+                  >
+                    {result.friction_summary.total_friction_drag_pct > 0
+                      ? `-${result.friction_summary.total_friction_drag_pct.toFixed(2)}%`
+                      : result.friction_summary.total_friction_drag_pct < 0
+                      ? `+${Math.abs(result.friction_summary.total_friction_drag_pct).toFixed(2)}%`
+                      : "0.00%"}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Diagnóstico del modelo estocástico */}
+          {result.model_diagnostics && Object.keys(result.model_diagnostics).length > 1 && (
+            <div className="oled-card rounded-2xl p-4 text-xs text-slate-300">
+              <p className="font-semibold uppercase tracking-wider text-slate-400">
+                Diagnóstico del Modelo ({result.model_type})
+              </p>
+              <div className="mt-2 flex flex-wrap gap-3 font-mono">
+                {"df_used" in result.model_diagnostics && (
+                  <span className="rounded bg-slate-800 px-2.5 py-1 text-emerald-300">
+                    Grados de libertad ν = {String(result.model_diagnostics.df_used)}
+                  </span>
+                )}
+                {"regime_occupancy_pct" in result.model_diagnostics &&
+                  Object.entries(
+                    result.model_diagnostics.regime_occupancy_pct as Record<string, number>
+                  ).map(([regime, pct]) => (
+                    <span key={regime} className="rounded bg-slate-800 px-2.5 py-1 text-sky-300">
+                      {regime}: {pct.toFixed(1)}%
+                    </span>
+                  ))}
+                {"garch_params" in result.model_diagnostics &&
+                  Object.entries(
+                    result.model_diagnostics.garch_params as Record<
+                      string,
+                      { alpha: number; beta: number; persistence: number }
+                    >
+                  ).map(([ticker, p]) => (
+                    <span key={ticker} className="rounded bg-slate-800 px-2.5 py-1 text-amber-300">
+                      {ticker}: α={p.alpha}, β={p.beta} (α+β={p.persistence})
+                    </span>
+                  ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
+
+      {comparison && <ModelComparisonChart models={comparison.models} />}
+
+      {backtest && <BacktestVarChart backtest={backtest} />}
 
       {/* Historial de simulaciones guardadas */}
       {historyList.length > 0 && (

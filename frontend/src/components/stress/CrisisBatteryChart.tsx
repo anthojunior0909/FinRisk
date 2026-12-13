@@ -62,7 +62,7 @@ export function CrisisBatteryChart({ scenarios, mostSevere }: CrisisBatteryChart
                 borderRadius: "0.5rem",
                 fontSize: "12px",
               }}
-              formatter={(v: number) => [`${v.toFixed(1)}%`]}
+              formatter={(v: number, name: string) => [`${v.toFixed(1)}%`, name]}
             />
             <Legend wrapperStyle={{ fontSize: "12px" }} />
             <Bar dataKey="VaR 95%" fill="#f59e0b" radius={[4, 4, 0, 0]} isAnimationActive={false} />

@@ -4,6 +4,7 @@ export interface HealthResponse {
   version: string;
   environment: string;
   storage: "ready" | "unavailable";
+  simulations_count?: number;
 }
 
 export type ModuleKey =
@@ -67,6 +68,10 @@ export interface AssetHistoryResponse {
   prices: HistoricalPricePoint[];
 }
 
+export type SimulationModelType = "gbm" | "student_t" | "markov_regime" | "garch";
+export type RebalanceFrequency = "none" | "monthly" | "quarterly";
+export type BacktestModelType = "normal" | "student_t" | "ewma";
+
 export interface MonteCarloRequest {
   name?: string;
   weights: Record<string, number>;
@@ -77,6 +82,11 @@ export interface MonteCarloRequest {
   risk_free_rate: number;
   seed?: number | null;
   use_antithetic?: boolean;
+  model_type?: SimulationModelType;
+  student_t_df?: number | null;
+  commission_bps?: number;
+  rebalance_frequency?: RebalanceFrequency;
+  capital_gains_tax_rate?: number;
 }
 
 export interface RiskMetrics {
@@ -116,10 +126,24 @@ export interface HistogramBin {
   is_var_tail: boolean;
 }
 
+export interface FrictionSummary {
+  gross_median_final: number;
+  net_median_final: number;
+  avg_commission_cost: number;
+  avg_tax_cost: number;
+  total_friction_drag_pct: number;
+  commission_bps: number;
+  rebalance_frequency: RebalanceFrequency;
+  capital_gains_tax_rate: number;
+}
+
 export interface MonteCarloResponse {
   simulation_id: number;
   name: string;
   algorithm_type: string;
+  model_type: SimulationModelType;
+  model_diagnostics: Record<string, unknown>;
+  friction_summary?: FrictionSummary | null;
   execution_time_ms: number;
   num_workers: number;
   weights: Record<string, number>;
@@ -150,6 +174,67 @@ export interface SimulationRunSummary {
   cvar_95: number | null;
   sharpe_ratio: number | null;
   created_at: string;
+}
+
+export interface CompareModelsRequest {
+  weights: Record<string, number>;
+  period: HistoryPeriod;
+  initial_capital: number;
+  num_simulations: number;
+  horizon_days: number;
+  risk_free_rate: number;
+  seed?: number | null;
+  use_antithetic?: boolean;
+  student_t_df?: number | null;
+}
+
+export interface ModelComparisonEntry {
+  model_type: SimulationModelType;
+  label: string;
+  execution_time_ms: number;
+  risk: RiskMetrics;
+  model_diagnostics: Record<string, unknown>;
+}
+
+export interface CompareModelsResponse {
+  weights: Record<string, number>;
+  initial_capital: number;
+  num_simulations: number;
+  horizon_days: number;
+  historical_days_used: number;
+  models: ModelComparisonEntry[];
+}
+
+export interface BacktestRequest {
+  weights: Record<string, number>;
+  period: HistoryPeriod;
+  model: BacktestModelType;
+  estimation_window: number;
+  confidence_level: number;
+}
+
+export interface BacktestPoint {
+  date: string;
+  actual_return: number;
+  predicted_var: number;
+  is_violation: boolean;
+}
+
+export interface BacktestResponse {
+  weights: Record<string, number>;
+  model: BacktestModelType;
+  confidence_level: number;
+  estimation_window: number;
+  total_observations: number;
+  violations_count: number;
+  expected_violations: number;
+  violation_rate: number;
+  expected_rate: number;
+  kupiec_lr_stat: number;
+  kupiec_p_value: number;
+  kupiec_passed: boolean;
+  basel_zone: "green" | "yellow" | "red";
+  points: BacktestPoint[];
 }
 
 export type OptimizationObjective = "max_sharpe" | "min_volatility" | "max_return";
@@ -211,6 +296,9 @@ export interface CompareOptimizationRequest {
   target_sharpe?: number | null;
   max_iterations: number;
   seed?: number | null;
+  use_shrinkage?: boolean;
+  return_shrinkage?: number;
+  cov_shrinkage?: number;
 }
 
 export interface ComparisonSummary {
@@ -248,10 +336,12 @@ export interface StressTestRequest {
   seed?: number | null;
   preset_key?: string | null;
   custom_name?: string | null;
+  custom_description?: string | null;
   initial_drawdown?: number;
   return_shock?: number;
   volatility_multiplier?: number;
   correlation_shift?: number;
+  asset_shocks?: Record<string, number> | null;
 }
 
 export interface StressImpact {
@@ -288,7 +378,6 @@ export interface StressBatteryRequest {
   horizon_days: number;
   risk_free_rate: number;
   seed?: number | null;
-  use_antithetic?: boolean;
 }
 
 export interface StressBatteryItem {

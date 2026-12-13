@@ -85,7 +85,7 @@ export function EfficientFrontierChart({
               }}
               formatter={(value: number, name: string) => {
                 if (name === "Volatilidad" || name === "Retorno Esperado") {
-                  return [`${value.toFixed(2)}%`, name];
+                  return [value.toFixed(2), name];
                 }
                 return [value, name];
               }}

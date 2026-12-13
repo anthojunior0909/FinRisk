@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import {
   AlertCircle,
   Cpu,
@@ -34,28 +34,29 @@ export function BenchmarksPage() {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadInit = useCallback(async () => {
-    setLoadingInit(true);
-    try {
-      const [assetList, info] = await Promise.all([
-        apiClient.listAssets(),
-        apiClient.getSystemInfo(),
-      ]);
-      setAssets(assetList);
-      setSysInfo(info);
-      if (assetList.length >= 2) {
-        setSelectedTickers(assetList.slice(0, Math.min(3, assetList.length)).map((a) => a.ticker));
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Error cargando información del sistema.");
-    } finally {
-      setLoadingInit(false);
-    }
-  }, []);
-
   useEffect(() => {
-    void loadInit();
-  }, [loadInit]);
+    let cancelled = false;
+    setLoadingInit(true);
+    void Promise.all([apiClient.listAssets(), apiClient.getSystemInfo()])
+      .then(([assetList, info]) => {
+        if (cancelled) return;
+        setAssets(assetList);
+        setSysInfo(info);
+        if (assetList.length >= 2) {
+          setSelectedTickers(assetList.slice(0, Math.min(3, assetList.length)).map((a) => a.ticker));
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(err instanceof Error ? err.message : "Error cargando información del sistema.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingInit(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const toggleTicker = (ticker: string) => {
     setSelectedTickers((prev) =>
@@ -101,9 +102,12 @@ export function BenchmarksPage() {
   }
 
   const seqPoint = result?.scaling_results[0];
-  const bestPoint = result?.scaling_results.reduce((best, cur) =>
-    cur.speedup > best.speedup ? cur : best
-  );
+  const bestPoint =
+    result && result.scaling_results.length > 0
+      ? result.scaling_results.reduce((best, cur) =>
+          cur.execution_time_ms < best.execution_time_ms ? cur : best
+        )
+      : undefined;
 
   return (
     <div className="space-y-6">

@@ -118,8 +118,6 @@ def apply_stress_to_moments(
     scenario: StressScenario,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Aplica choque de retorno, multiplicador de volatilidad y contagio de correlaciones."""
-    stressed_mean = mean_daily + (scenario.return_shock / 252.0)
-
     std = np.sqrt(np.maximum(np.diag(cov_daily), 1e-12))
     inv_std = 1.0 / std
     corr = cov_daily * np.outer(inv_std, inv_std)
@@ -138,6 +136,10 @@ def apply_stress_to_moments(
     stressed_std = std * vol_mult
     stressed_cov = stressed_corr * np.outer(stressed_std, stressed_std)
     stressed_cov = 0.5 * (stressed_cov + stressed_cov.T)
+
+    # Ajuste de Itô/Jensen para que escalar la volatilidad no infle el retorno aritmético esperado
+    ito_delta = 0.5 * (np.diag(stressed_cov) - np.diag(cov_daily))
+    stressed_mean = mean_daily + (scenario.return_shock / 252.0) - ito_delta
     return stressed_mean, stressed_cov
 
 
@@ -155,10 +157,12 @@ def _simulate_from_moments(
     # mean_daily ya es la media de log-retornos (incluye el término de Itô)
     drift = mean_daily
 
-    # Pesos efectivos post-choque inicial para volatilidad analítica coherente con V_0
+    # Pesos efectivos normalizados post-choque inicial para volatilidad analítica coherente
     post_shock_exposure = weights * asset_initial_factors
+    exposure_sum = float(np.sum(post_shock_exposure))
+    effective_weights = post_shock_exposure / exposure_sum if exposure_sum > 0 else weights
     analytical_vol = float(
-        np.sqrt(max(float(post_shock_exposure @ cov_daily @ post_shock_exposure), 0.0))
+        np.sqrt(max(float(effective_weights @ cov_daily @ effective_weights), 0.0))
         * np.sqrt(252.0)
     )
 
@@ -221,6 +225,7 @@ def run_stress_test(
     tickers: list[str],
     scenario: StressScenario,
     config: MonteCarloConfig,
+    precomputed_baseline: tuple[RiskSummary, list[PercentilePoint]] | None = None,
 ) -> StressTestOutput:
     """Compara escenario base vs. escenario de crisis usando Common Random Numbers."""
     t0 = time.perf_counter()
@@ -246,15 +251,18 @@ def run_stress_test(
     else:
         shared_seed = int(np.random.SeedSequence().entropy % (2**31 - 1))
 
-    base_factors = np.ones(n_assets, dtype=np.float64)
-    baseline_risk, baseline_percentiles = _simulate_from_moments(
-        mean_daily=mean_daily,
-        cov_daily=cov_daily,
-        weights=w,
-        config=config,
-        asset_initial_factors=base_factors,
-        seed=shared_seed,
-    )
+    if precomputed_baseline is not None:
+        baseline_risk, baseline_percentiles = precomputed_baseline
+    else:
+        base_factors = np.ones(n_assets, dtype=np.float64)
+        baseline_risk, baseline_percentiles = _simulate_from_moments(
+            mean_daily=mean_daily,
+            cov_daily=cov_daily,
+            weights=w,
+            config=config,
+            asset_initial_factors=base_factors,
+            seed=shared_seed,
+        )
 
     stressed_mean, stressed_cov = apply_stress_to_moments(mean_daily, cov_daily, scenario)
     stressed_factors = np.empty(n_assets, dtype=np.float64)

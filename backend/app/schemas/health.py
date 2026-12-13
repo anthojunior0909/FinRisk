@@ -9,3 +9,4 @@ class HealthResponse(BaseModel):
     version: str
     environment: str
     storage: Literal["ready", "unavailable"]
+    simulations_count: int = 0

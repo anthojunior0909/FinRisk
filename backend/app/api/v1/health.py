@@ -17,4 +17,5 @@ def health_check() -> HealthResponse:
         version=settings.app_version,
         environment=settings.app_env,
         storage="ready" if storage_ok else "unavailable",
+        simulations_count=store.count_simulations() if storage_ok else 0,
     )

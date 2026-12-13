@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -25,36 +25,42 @@ export function OptimizationPage() {
   const [period, setPeriod] = useState<HistoryPeriod>("1y");
   const [objective, setObjective] = useState<OptimizationObjective>("max_sharpe");
   const [stepSize, setStepSize] = useState(0.05);
-  const [minWeight, setMinWeight] = useState(0.0);
-  const [maxWeight, setMaxWeight] = useState(0.6);
-  const [riskFreeRate, setRiskFreeRate] = useState(4.0);
+  const [minWeightInput, setMinWeightInput] = useState("0");
+  const [maxWeightInput, setMaxWeightInput] = useState("0.6");
+  const [riskFreeRateInput, setRiskFreeRateInput] = useState("4");
   const [targetSharpeInput, setTargetSharpeInput] = useState("");
-  const [maxIterations, setMaxIterations] = useState(25_000);
+  const [maxIterationsInput, setMaxIterationsInput] = useState("25000");
   const [seedInput, setSeedInput] = useState("42");
+  const [useShrinkage, setUseShrinkage] = useState(true);
 
   const [comparison, setComparison] = useState<CompareOptimizationResponse | null>(null);
   const [loadingInit, setLoadingInit] = useState(true);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadAssets = useCallback(async () => {
-    setLoadingInit(true);
-    try {
-      const list = await apiClient.listAssets();
-      setAssets(list);
-      if (list.length >= 2) {
-        setSelectedTickers(list.slice(0, Math.min(4, list.length)).map((a) => a.ticker));
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Error cargando activos.");
-    } finally {
-      setLoadingInit(false);
-    }
-  }, []);
-
   useEffect(() => {
-    void loadAssets();
-  }, [loadAssets]);
+    let cancelled = false;
+    setLoadingInit(true);
+    void apiClient
+      .listAssets()
+      .then((list) => {
+        if (cancelled) return;
+        setAssets(list);
+        if (list.length >= 2) {
+          setSelectedTickers(list.slice(0, Math.min(4, list.length)).map((a) => a.ticker));
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(err instanceof Error ? err.message : "Error cargando activos.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingInit(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const toggleTicker = (ticker: string) => {
     setSelectedTickers((prev) =>
@@ -64,18 +70,64 @@ export function OptimizationPage() {
 
   const handleCompare = async (e: FormEvent) => {
     e.preventDefault();
-    if (selectedTickers.length < 2) {
+    const n = selectedTickers.length;
+    if (n < 2) {
       setError("Selecciona al menos 2 activos para optimizar.");
+      return;
+    }
+
+    const minWeight = Number(minWeightInput);
+    const maxWeight = Number(maxWeightInput);
+    const riskFreeRate = Number(riskFreeRateInput);
+    const maxIterations = Number(maxIterationsInput);
+
+    if (!Number.isFinite(minWeight) || minWeight < 0 || minWeight > 1) {
+      setError("El peso mínimo por activo debe estar entre 0 y 1.");
+      return;
+    }
+    if (!Number.isFinite(maxWeight) || maxWeight <= 0 || maxWeight > 1) {
+      setError("El peso máximo por activo debe estar entre 0 y 1.");
+      return;
+    }
+    if (minWeight > maxWeight) {
+      setError("El peso mínimo por activo no puede ser mayor que el peso máximo.");
+      return;
+    }
+    if (minWeight * n > 1.0 + 1e-9) {
+      setError(`Peso mínimo inviable: ${n} activos × ${minWeight} supera 1.0 (100%).`);
+      return;
+    }
+    if (maxWeight * n < 1.0 - 1e-9) {
+      setError(`Peso máximo inviable: ${n} activos × ${maxWeight} no alcanza 1.0 (100%).`);
+      return;
+    }
+    if (!Number.isFinite(riskFreeRate) || riskFreeRate < -10 || riskFreeRate > 50) {
+      setError("La tasa libre de riesgo debe estar entre -10% y 50%.");
+      return;
+    }
+    if (!Number.isInteger(maxIterations) || maxIterations < 100 || maxIterations > 200_000) {
+      setError("Las iteraciones de Las Vegas deben ser un entero entre 100 y 200,000.");
+      return;
+    }
+
+    const parsedTarget = targetSharpeInput.trim() === "" ? null : Number(targetSharpeInput);
+    if (parsedTarget !== null && (!Number.isFinite(parsedTarget) || parsedTarget < -5 || parsedTarget > 10)) {
+      setError("El Target Sharpe debe estar entre -5 y 10.");
+      return;
+    }
+
+    const parsedSeed = seedInput.trim() === "" ? null : Number(seedInput);
+    if (
+      parsedSeed !== null &&
+      (!Number.isInteger(parsedSeed) || parsedSeed < 0 || parsedSeed > 2_147_483_647)
+    ) {
+      setError("La semilla debe ser un entero entre 0 y 2,147,483,647.");
       return;
     }
 
     setRunning(true);
     setError(null);
     try {
-      const parsedTarget =
-        targetSharpeInput.trim() === "" ? null : Number(targetSharpeInput);
-      const parsedSeed = seedInput.trim() === "" ? null : Number(seedInput);
-
       const res = await apiClient.compareOptimization({
         tickers: selectedTickers,
         period,
@@ -84,9 +136,12 @@ export function OptimizationPage() {
         max_weight_per_asset: maxWeight,
         risk_free_rate: riskFreeRate / 100,
         objective,
-        target_sharpe: Number.isFinite(parsedTarget) ? parsedTarget : null,
+        target_sharpe: parsedTarget,
         max_iterations: maxIterations,
-        seed: Number.isFinite(parsedSeed) ? parsedSeed : null,
+        seed: parsedSeed,
+        use_shrinkage: useShrinkage,
+        return_shrinkage: 0.35,
+        cov_shrinkage: 0.2,
       });
       setComparison(res);
     } catch (err) {
@@ -185,18 +240,18 @@ export function OptimizationPage() {
                   type="number"
                   min={0}
                   max={0.5}
-                  step={0.05}
-                  value={minWeight}
-                  onChange={(e) => setMinWeight(Number(e.target.value) || 0)}
+                  step="any"
+                  value={minWeightInput}
+                  onChange={(e) => setMinWeightInput(e.target.value)}
                   className="w-1/2 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-sm text-white"
                 />
                 <input
                   type="number"
-                  min={0.2}
+                  min={0.1}
                   max={1}
-                  step={0.05}
-                  value={maxWeight}
-                  onChange={(e) => setMaxWeight(Number(e.target.value) || 0.6)}
+                  step="any"
+                  value={maxWeightInput}
+                  onChange={(e) => setMaxWeightInput(e.target.value)}
                   className="w-1/2 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-sm text-white"
                 />
               </div>
@@ -220,6 +275,8 @@ export function OptimizationPage() {
               Target Sharpe Las Vegas (auto si vacío)
               <input
                 type="number"
+                min={-5}
+                max={10}
                 step="any"
                 value={targetSharpeInput}
                 onChange={(e) => setTargetSharpeInput(e.target.value)}
@@ -235,8 +292,8 @@ export function OptimizationPage() {
                 min={100}
                 max={200000}
                 step={100}
-                value={maxIterations}
-                onChange={(e) => setMaxIterations(Number(e.target.value) || 25000)}
+                value={maxIterationsInput}
+                onChange={(e) => setMaxIterationsInput(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
               />
             </label>
@@ -245,9 +302,11 @@ export function OptimizationPage() {
               Tasa libre de riesgo (% anual)
               <input
                 type="number"
+                min={-10}
+                max={50}
                 step="any"
-                value={riskFreeRate}
-                onChange={(e) => setRiskFreeRate(Number(e.target.value) || 0)}
+                value={riskFreeRateInput}
+                onChange={(e) => setRiskFreeRateInput(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
               />
             </label>
@@ -256,10 +315,24 @@ export function OptimizationPage() {
               Semilla Las Vegas (opcional)
               <input
                 type="number"
+                min={0}
+                max={2147483647}
+                step={1}
                 value={seedInput}
                 onChange={(e) => setSeedInput(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
               />
+            </label>
+            <label className="flex items-center gap-2 text-xs text-slate-300 sm:col-span-2 lg:col-span-4">
+              <input
+                type="checkbox"
+                checked={useShrinkage}
+                onChange={(e) => setUseShrinkage(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-600 bg-slate-900"
+              />
+              <span>
+                Estabilizar Markowitz con <strong>Shrinkage (James–Stein + Ledoit–Wolf)</strong> para evitar sobreponderar rachas recientes
+              </span>
             </label>
           </div>
 

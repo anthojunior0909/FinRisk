@@ -7,9 +7,18 @@ import numpy as np
 import pandas as pd
 
 from app.core.config import settings
+from app.engine.backtesting import run_var_backtest
 from app.engine.monte_carlo import MonteCarloConfig, run_monte_carlo_simulation
+from app.engine.stochastic_models import SimulationModelType
 from app.schemas.simulation import (
+    BacktestPointResponse,
+    BacktestRequest,
+    BacktestResponse,
+    CompareModelsRequest,
+    CompareModelsResponse,
+    FrictionSummaryResponse,
     HistogramBinResponse,
+    ModelComparisonEntry,
     MonteCarloRequest,
     MonteCarloResponse,
     PercentilePointResponse,
@@ -38,13 +47,13 @@ class SimulationService:
         self.store = store or LocalJSONStore(settings.data_path)
         self.asset_service = AssetService(provider=provider, store=self.store)
 
-    def _load_aligned_log_returns(
+    def _load_aligned_log_returns_with_dates(
         self,
         tickers: list[str],
         period: str,
-    ) -> tuple[np.ndarray, int]:
-        """Calcula log-retornos diarios por calendario propio antes de alinear por fecha común."""
-        ret_map: dict[str, pd.Series] = {}
+    ) -> tuple[np.ndarray, list[str], int]:
+        """Alinea precios en fechas comunes antes de calcular log-retornos compuestos."""
+        price_map: dict[str, pd.Series] = {}
         for ticker in tickers:
             history = self.asset_service.get_asset_history(
                 ticker=ticker,
@@ -54,17 +63,26 @@ class SimulationService:
             dates = [p.price_date for p in history.prices]
             closes = [p.adj_close for p in history.prices]
             s = pd.Series(closes, index=pd.Index(dates, name="price_date")).sort_index()
-            s = s[s > 0]
-            ret_map[ticker] = np.log(s / s.shift(1)).dropna()
+            price_map[ticker] = s[s > 0]
 
-        aligned_returns = pd.DataFrame(ret_map).dropna(how="any").sort_index()
+        aligned_prices = pd.DataFrame(price_map).sort_index().dropna(how="any")
+        aligned_returns = np.log(aligned_prices / aligned_prices.shift(1)).dropna(how="any")
         if len(aligned_returns) < MIN_COMMON_TRADING_DAYS - 1:
             raise InsufficientHistoricalDataError(
                 f"Los activos {', '.join(tickers)} solo comparten {len(aligned_returns)} retornos "
                 f"diarios comunes (mínimo requerido: {MIN_COMMON_TRADING_DAYS - 1})."
             )
 
-        return aligned_returns.to_numpy(dtype=np.float64), int(len(aligned_returns) + 1)
+        date_strs = [d.isoformat() for d in aligned_returns.index]
+        return aligned_returns.to_numpy(dtype=np.float64), date_strs, int(len(aligned_returns) + 1)
+
+    def _load_aligned_log_returns(
+        self,
+        tickers: list[str],
+        period: str,
+    ) -> tuple[np.ndarray, int]:
+        arr, _, common_days = self._load_aligned_log_returns_with_dates(tickers, period)
+        return arr, common_days
 
     def run_monte_carlo(self, request: MonteCarloRequest) -> MonteCarloResponse:
         tickers = list(request.weights.keys())
@@ -81,14 +99,28 @@ class SimulationService:
             risk_free_rate=request.risk_free_rate,
             seed=request.seed,
             use_antithetic=request.use_antithetic,
+            model_type=request.model_type,
+            student_t_df=request.student_t_df,
+            commission_bps=request.commission_bps,
+            rebalance_frequency=request.rebalance_frequency,
+            capital_gains_tax_rate=request.capital_gains_tax_rate,
         )
         output = run_monte_carlo_simulation(
             log_returns=log_returns,
             weights=weights_vec,
             config=config,
+            tickers=tickers,
         )
 
-        run_name = request.name or f"Monte Carlo ({', '.join(tickers)})"
+        model_labels = {
+            "gbm": "GBM",
+            "student_t": "t-Student",
+            "markov_regime": "Markov",
+            "garch": "GARCH(1,1)",
+        }
+        run_name = request.name or (
+            f"Monte Carlo [{model_labels[request.model_type]}] ({', '.join(tickers)})"
+        )
         params_payload = {
             "period": request.period,
             "initial_capital": request.initial_capital,
@@ -96,6 +128,8 @@ class SimulationService:
             "horizon_days": request.horizon_days,
             "risk_free_rate": request.risk_free_rate,
             "seed": request.seed,
+            "model_type": request.model_type,
+            "student_t_df": request.student_t_df,
             "historical_days_used": common_days,
         }
         metrics_payload = {
@@ -103,6 +137,10 @@ class SimulationService:
             "percentile_paths": [asdict(p) for p in output.percentile_paths],
             "sample_paths": output.sample_paths,
             "histogram": [asdict(b) for b in output.histogram],
+            "model_diagnostics": output.model_diagnostics,
+            "friction_summary": (
+                asdict(output.friction_summary) if output.friction_summary is not None else None
+            ),
         }
 
         saved = self.store.add_simulation(
@@ -156,6 +194,92 @@ class SimulationService:
             return None
         return self._build_monte_carlo_response(run)
 
+    def compare_models(self, request: CompareModelsRequest) -> CompareModelsResponse:
+        tickers = list(request.weights.keys())
+        weights_vec = np.array([request.weights[t] for t in tickers], dtype=np.float64)
+        log_returns, common_days = self._load_aligned_log_returns(
+            tickers=tickers, period=request.period
+        )
+
+        specs: list[tuple[SimulationModelType, str]] = [
+            ("gbm", "GBM Clásico (Normal)"),
+            ("student_t", "t de Student (Colas Pesadas)"),
+            ("markov_regime", "Regímenes de Mercado (Markov)"),
+            ("garch", "Volatilidad Dinámica GARCH(1,1)"),
+        ]
+        entries: list[ModelComparisonEntry] = []
+        for model_key, label in specs:
+            cfg = MonteCarloConfig(
+                num_simulations=request.num_simulations,
+                horizon_days=request.horizon_days,
+                initial_capital=request.initial_capital,
+                risk_free_rate=request.risk_free_rate,
+                seed=request.seed,
+                use_antithetic=request.use_antithetic,
+                model_type=model_key,
+                student_t_df=request.student_t_df,
+            )
+            out = run_monte_carlo_simulation(
+                log_returns=log_returns,
+                weights=weights_vec,
+                config=cfg,
+                tickers=tickers,
+            )
+            entries.append(
+                ModelComparisonEntry(
+                    model_type=model_key,
+                    label=label,
+                    execution_time_ms=out.execution_time_ms,
+                    risk=RiskMetricsResponse(**asdict(out.risk)),
+                    model_diagnostics=out.model_diagnostics,
+                )
+            )
+
+        return CompareModelsResponse(
+            weights=request.weights,
+            initial_capital=request.initial_capital,
+            num_simulations=request.num_simulations,
+            horizon_days=request.horizon_days,
+            historical_days_used=common_days,
+            models=entries,
+        )
+
+    def run_backtest_var(self, request: BacktestRequest) -> BacktestResponse:
+        tickers = list(request.weights.keys())
+        weights_vec = np.array([request.weights[t] for t in tickers], dtype=np.float64)
+        weights_vec = weights_vec / float(np.sum(weights_vec))
+
+        log_returns, dates, _ = self._load_aligned_log_returns_with_dates(
+            tickers=tickers, period=request.period
+        )
+        # Retorno simple diario de cartera: sum(w_i * (exp(r_{t,i}) - 1))
+        simple_returns = np.exp(log_returns) - 1.0
+        port_returns = simple_returns @ weights_vec
+
+        out = run_var_backtest(
+            portfolio_returns=port_returns,
+            dates=dates,
+            model=request.model,
+            estimation_window=request.estimation_window,
+            confidence_level=request.confidence_level,
+        )
+        return BacktestResponse(
+            weights=request.weights,
+            model=out.model,
+            confidence_level=out.confidence_level,
+            estimation_window=out.estimation_window,
+            total_observations=out.total_observations,
+            violations_count=out.violations_count,
+            expected_violations=out.expected_violations,
+            violation_rate=out.violation_rate,
+            expected_rate=out.expected_rate,
+            kupiec_lr_stat=out.kupiec_lr_stat,
+            kupiec_p_value=out.kupiec_p_value,
+            kupiec_passed=out.kupiec_passed,
+            basel_zone=out.basel_zone,
+            points=[BacktestPointResponse(**asdict(p)) for p in out.points],
+        )
+
     def delete_simulation(self, simulation_id: int) -> bool:
         return self.store.delete_simulation(simulation_id)
 
@@ -167,6 +291,13 @@ class SimulationService:
             simulation_id=int(run["id"]),
             name=run["name"],
             algorithm_type=run["algorithm_type"],
+            model_type=params.get("model_type", "gbm"),
+            model_diagnostics=metrics.get("model_diagnostics", {}),
+            friction_summary=(
+                FrictionSummaryResponse(**metrics["friction_summary"])
+                if metrics.get("friction_summary")
+                else None
+            ),
             execution_time_ms=float(run.get("execution_time_ms") or 0.0),
             num_workers=int(run.get("num_workers", 1)),
             weights=run.get("weights") or {},

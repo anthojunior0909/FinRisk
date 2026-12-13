@@ -58,6 +58,26 @@ class StressTestRequest(BaseModel):
     def check_weights(cls, value: dict[str, float]) -> dict[str, float]:
         return _validate_weights(value)
 
+    @field_validator("asset_shocks")
+    @classmethod
+    def check_asset_shocks(cls, value: dict[str, float] | None) -> dict[str, float] | None:
+        if value is None:
+            return None
+        cleaned: dict[str, float] = {}
+        for ticker, shock in value.items():
+            sym = ticker.strip().upper()
+            if not sym:
+                raise ValueError("Ticker vacío en asset_shocks.")
+            val = float(shock)
+            if not (val == val and abs(val) != float("inf")):
+                raise ValueError(f"Shock inválido (NaN/Inf) para '{sym}'.")
+            if val < -0.95 or val > 2.0:
+                raise ValueError(
+                    f"El shock de '{sym}' debe estar entre -0.95 y 2.0 (recibido: {val})."
+                )
+            cleaned[sym] = val
+        return cleaned
+
 
 class StressImpactResponse(BaseModel):
     median_delta_amount: float

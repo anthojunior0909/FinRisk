@@ -243,6 +243,11 @@ class LocalJSONStore:
             sims = sorted(sims, key=lambda s: int(s["id"]), reverse=True)
             return sims[:limit]
 
+    def count_simulations(self) -> int:
+        with self._lock:
+            sims: list[dict[str, Any]] = self._read_json(self.simulations_file, [])
+            return len(sims)
+
     def get_simulation(self, simulation_id: int) -> dict[str, Any] | None:
         with self._lock:
             sims: list[dict[str, Any]] = self._read_json(self.simulations_file, [])

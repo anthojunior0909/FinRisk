@@ -8,6 +8,7 @@ import numpy as np
 from app.core.config import settings
 from app.engine.backtracking import BacktrackingConfig, run_backtracking_optimization
 from app.engine.las_vegas import LasVegasConfig, run_las_vegas_optimization
+from app.engine.shrinkage import apply_markowitz_shrinkage
 from app.schemas.optimization import (
     BacktrackingRequest,
     BacktrackingResponse,
@@ -39,6 +40,9 @@ class OptimizationService:
         self,
         tickers: list[str],
         period: str,
+        use_shrinkage: bool = False,
+        return_shrinkage: float = 0.35,
+        cov_shrinkage: float = 0.20,
     ) -> tuple[np.ndarray, np.ndarray, int]:
         log_returns, common_days = self.simulation_service._load_aligned_log_returns(
             tickers=tickers, period=period
@@ -47,11 +51,22 @@ class OptimizationService:
         cov_annual = np.cov(log_returns, rowvar=False, ddof=1) * 252.0
         if cov_annual.ndim == 0:
             cov_annual = np.array([[float(cov_annual)]], dtype=np.float64)
+        if use_shrinkage:
+            mean_annual, cov_annual = apply_markowitz_shrinkage(
+                mean_annual,
+                cov_annual,
+                return_shrinkage=return_shrinkage,
+                cov_shrinkage=cov_shrinkage,
+            )
         return mean_annual, cov_annual, common_days
 
     def run_backtracking(self, request: BacktrackingRequest) -> BacktrackingResponse:
         mean_annual, cov_annual, common_days = self._compute_annual_stats(
-            request.tickers, request.period
+            request.tickers,
+            request.period,
+            use_shrinkage=request.use_shrinkage,
+            return_shrinkage=request.return_shrinkage,
+            cov_shrinkage=request.cov_shrinkage,
         )
         config = BacktrackingConfig(
             step_size=request.step_size,
@@ -116,7 +131,11 @@ class OptimizationService:
 
     def run_las_vegas(self, request: LasVegasRequest) -> LasVegasResponse:
         mean_annual, cov_annual, common_days = self._compute_annual_stats(
-            request.tickers, request.period
+            request.tickers,
+            request.period,
+            use_shrinkage=request.use_shrinkage,
+            return_shrinkage=request.return_shrinkage,
+            cov_shrinkage=request.cov_shrinkage,
         )
         config = LasVegasConfig(
             target_sharpe=request.target_sharpe,
@@ -191,6 +210,9 @@ class OptimizationService:
                 objective=request.objective,
                 max_volatility=request.max_volatility,
                 min_return=request.min_return,
+                use_shrinkage=request.use_shrinkage,
+                return_shrinkage=request.return_shrinkage,
+                cov_shrinkage=request.cov_shrinkage,
             )
         )
 
@@ -212,6 +234,9 @@ class OptimizationService:
                 risk_free_rate=request.risk_free_rate,
                 max_volatility=request.max_volatility,
                 min_return=request.min_return,
+                use_shrinkage=request.use_shrinkage,
+                return_shrinkage=request.return_shrinkage,
+                cov_shrinkage=request.cov_shrinkage,
                 seed=request.seed,
             )
         )

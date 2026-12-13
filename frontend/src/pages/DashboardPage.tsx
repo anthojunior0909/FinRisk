@@ -78,15 +78,22 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
   const [cpuCores, setCpuCores] = useState<number | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     void Promise.allSettled([
       apiClient.listAssets(),
-      apiClient.listSimulations(),
+      apiClient.getHealth(),
       apiClient.getSystemInfo(),
-    ]).then(([assetsRes, simsRes, sysRes]) => {
+    ]).then(([assetsRes, healthRes, sysRes]) => {
+      if (cancelled) return;
       if (assetsRes.status === "fulfilled") setCachedAssets(assetsRes.value.length);
-      if (simsRes.status === "fulfilled") setTotalSimulations(simsRes.value.length);
+      if (healthRes.status === "fulfilled") {
+        setTotalSimulations(healthRes.value.simulations_count ?? 0);
+      }
       if (sysRes.status === "fulfilled") setCpuCores(sysRes.value.cpu_count);
     });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return (
