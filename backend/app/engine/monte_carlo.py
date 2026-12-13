@@ -23,6 +23,7 @@ class MonteCarloConfig:
     chunk_size: int = 5_000
     max_timeline_points: int = 120
     num_sample_paths: int = 15
+    use_antithetic: bool = True
 
 
 @dataclass(frozen=True)
@@ -45,22 +46,17 @@ class MonteCarloOutput:
 
 
 def _safe_cholesky(cov_matrix: np.ndarray) -> np.ndarray:
-    """Calcula la factorización de Cholesky con regularización diagonal mínima si es necesario."""
+    """Factorización de Cholesky segura; devuelve matriz cero si la varianza es nula."""
     n = cov_matrix.shape[0]
+    if np.allclose(cov_matrix, 0.0, atol=1e-15):
+        return np.zeros((n, n), dtype=np.float64)
     try:
         return np.linalg.cholesky(cov_matrix)
     except np.linalg.LinAlgError:
-        jitter = 1e-10
-        for _ in range(8):
-            try:
-                return np.linalg.cholesky(cov_matrix + np.eye(n) * jitter)
-            except np.linalg.LinAlgError:
-                jitter *= 10.0
-        # Fallback por descomposición espectral truncando eigenvalores negativos
         eigvals, eigvecs = np.linalg.eigh(cov_matrix)
-        eigvals = np.maximum(eigvals, 1e-10)
-        reconstructed = eigvecs @ np.diag(eigvals) @ eigvecs.T
-        return np.linalg.cholesky(reconstructed)
+        eigvals = np.maximum(eigvals, 0.0)
+        # Factor L tal que L @ L.T == cov_psd (funciona incluso para matrices semidefinidas)
+        return eigvecs * np.sqrt(eigvals)[np.newaxis, :]
 
 
 def _select_time_indices(horizon_days: int, max_points: int) -> np.ndarray:
@@ -71,6 +67,25 @@ def _select_time_indices(horizon_days: int, max_points: int) -> np.ndarray:
     return np.unique(indices)
 
 
+def _draw_standard_normals(
+    rng: np.random.Generator,
+    batch: int,
+    horizon_days: int,
+    n_assets: int,
+    use_antithetic: bool,
+) -> np.ndarray:
+    """Genera shocks N(0, I) con reducción de varianza opcional mediante Antithetic Variates."""
+    if not use_antithetic or batch < 2:
+        return rng.standard_normal((batch, horizon_days, n_assets))
+
+    half = batch // 2
+    z_half = rng.standard_normal((half, horizon_days, n_assets))
+    if batch % 2 == 0:
+        return np.concatenate([z_half, -z_half], axis=0)
+    z_extra = rng.standard_normal((1, horizon_days, n_assets))
+    return np.concatenate([z_half, -z_half, z_extra], axis=0)
+
+
 def run_monte_carlo_simulation(
     log_returns: np.ndarray,
     weights: np.ndarray,
@@ -78,15 +93,15 @@ def run_monte_carlo_simulation(
 ) -> MonteCarloOutput:
     """Ejecuta simulación Monte Carlo multivariada correlacionada (GBM vectorizado por lotes).
 
-    Args:
-        log_returns: Matriz de retornos logarítmicos diarios de forma `(T_hist, N_assets)`.
-        weights: Vector de pesos de cartera de forma `(N_assets,)` con suma igual a 1.0.
-        config: Configuración de la simulación.
+    Nota matemática: `log_returns` son retornos logarítmicos diarios r_t = ln(P_t / P_{t-1}),
+    cuya media muestral `mean_daily` ya corresponde al drift de Itô (μ_aritmético - 0.5·σ²).
     """
     t0 = time.perf_counter()
 
     if log_returns.ndim != 2 or log_returns.shape[0] < 2:
         raise ValueError("Se requieren al menos 2 observaciones de retornos históricos.")
+    if config.horizon_days <= 0:
+        raise ValueError("horizon_days debe ser mayor que cero.")
 
     n_assets = log_returns.shape[1]
     w = np.asarray(weights, dtype=np.float64)
@@ -97,13 +112,13 @@ def run_monte_carlo_simulation(
         raise ValueError("La suma de los pesos debe ser positiva.")
     w = w / w_sum
 
-    mean_daily = np.mean(log_returns, axis=0)
+    # La media de log-retornos ya incluye el término de Itô (-0.5 * σ²)
+    drift = np.mean(log_returns, axis=0)
     cov_daily = np.cov(log_returns, rowvar=False, ddof=1)
     if cov_daily.ndim == 0:
         cov_daily = np.array([[float(cov_daily)]], dtype=np.float64)
 
     chol = _safe_cholesky(cov_daily)
-    drift = mean_daily - 0.5 * np.diag(cov_daily)
     analytical_vol = float(np.sqrt(max(float(w @ cov_daily @ w), 0.0)) * np.sqrt(252.0))
 
     time_indices = _select_time_indices(config.horizon_days, config.max_timeline_points)
@@ -111,7 +126,9 @@ def run_monte_carlo_simulation(
 
     rng = np.random.default_rng(config.seed)
     total_sims = config.num_simulations
-    chunk_size = max(1, min(config.chunk_size, total_sims))
+    chunk_size = max(2, min(config.chunk_size, total_sims))
+    if chunk_size % 2 == 1 and chunk_size < total_sims:
+        chunk_size += 1
 
     timeline_matrix = np.empty((total_sims, n_time_pts), dtype=np.float64)
     sample_paths: list[list[float]] = []
@@ -119,12 +136,13 @@ def run_monte_carlo_simulation(
     offset = 0
     while offset < total_sims:
         batch = min(chunk_size, total_sims - offset)
-        z = rng.standard_normal((batch, config.horizon_days, n_assets))
+        z = _draw_standard_normals(
+            rng, batch, config.horizon_days, n_assets, config.use_antithetic
+        )
         correlated_shocks = z @ chol.T
         daily_log_ret = drift + correlated_shocks
 
         cum_log_ret = np.cumsum(daily_log_ret, axis=1)
-        # Valor de cada activo relativo a t=0 (incluye día 0 = 1.0)
         asset_growth = np.empty((batch, config.horizon_days + 1, n_assets), dtype=np.float64)
         asset_growth[:, 0, :] = 1.0
         asset_growth[:, 1:, :] = np.exp(cum_log_ret)

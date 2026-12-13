@@ -1,4 +1,4 @@
-"""Búsqueda exacta de distribuciones óptimas de cartera mediante Backtracking con poda."""
+"""Búsqueda exacta de carteras óptimas mediante Backtracking con Branch-and-Bound."""
 
 import math
 import time
@@ -61,7 +61,7 @@ def run_backtracking_optimization(
     tickers: list[str],
     config: BacktrackingConfig,
 ) -> BacktrackingOutput:
-    """Ejecuta Backtracking con poda por factibilidad y cota superior de retorno."""
+    """Ejecuta Backtracking con poda de factibilidad, ordenamiento heurístico y B&B espectral."""
     t0 = time.perf_counter()
 
     n_assets = len(tickers)
@@ -86,10 +86,24 @@ def run_backtracking_optimization(
             "no es posible sumar 1.0."
         )
 
-    mu = np.asarray(mean_annual, dtype=np.float64)
-    cov = np.asarray(cov_annual, dtype=np.float64)
+    mu_orig = np.asarray(mean_annual, dtype=np.float64)
+    cov_orig = np.asarray(cov_annual, dtype=np.float64)
 
-    # Cota superior del retorno máximo alcanzable desde cada sufijo [idx..n-1]
+    # Ordenamiento heurístico por Sharpe individual descendente para encontrar mejores cotas antes
+    indiv_vol = np.sqrt(np.maximum(np.diag(cov_orig), 1e-12))
+    indiv_sharpe = (mu_orig - config.risk_free_rate) / indiv_vol
+    order = np.argsort(-indiv_sharpe)
+
+    mu = mu_orig[order]
+    cov = cov_orig[np.ix_(order, order)]
+    ordered_tickers = [tickers[int(i)] for i in order]
+
+    # Cota inferior espectral: para todo w, w^T Σ w >= λ_min * ||w||_2^2
+    eigvals = np.linalg.eigvalsh(cov)
+    lambda_min = max(0.0, float(eigvals[0]))
+
+    # Cota superior del retorno máximo alcanzable desde cada sufijo (válida si min_units >= 0)
+    non_negative_weights = min_units >= 0
     suffix_max_ret = np.zeros(n_assets, dtype=np.float64)
     suffix_max_ret[-1] = mu[-1]
     for i in range(n_assets - 2, -1, -1):
@@ -102,13 +116,16 @@ def run_backtracking_optimization(
     search_exhausted = True
 
     best_score = -1e18
+    best_vol = float("inf")
+    best_sharpe = -1e18
     best_point: PortfolioPoint | None = None
     all_valid_samples: list[PortfolioPoint] = []
     rng_sample = np.random.default_rng(42)
+    inv_total = 1.0 / float(total_units)
 
     def evaluate_leaf() -> None:
-        nonlocal valid_evaluated, best_score, best_point
-        w = np.array(current_units, dtype=np.float64) / float(total_units)
+        nonlocal valid_evaluated, best_score, best_vol, best_sharpe, best_point
+        w = np.array(current_units, dtype=np.float64) * inv_total
         port_ret = float(w @ mu)
         port_vol = float(np.sqrt(max(float(w @ cov @ w), 0.0)))
         port_sharpe = (
@@ -121,19 +138,21 @@ def run_backtracking_optimization(
             return
 
         valid_evaluated += 1
+        ordered_map = {ordered_tickers[i]: round(float(w[i]), 4) for i in range(n_assets)}
         point = PortfolioPoint(
             expected_return=round(port_ret, 6),
             volatility=round(port_vol, 6),
             sharpe_ratio=round(port_sharpe, 4),
-            weights={tickers[i]: round(float(w[i]), 4) for i in range(n_assets)},
+            weights={t: ordered_map[t] for t in tickers},
         )
 
         score = _objective_score(port_ret, port_vol, port_sharpe, config.objective)
         if score > best_score:
             best_score = score
+            best_vol = port_vol
+            best_sharpe = port_sharpe
             best_point = point
 
-        # Reservoir sampling para mantener una muestra uniforme de la frontera
         if len(all_valid_samples) < config.max_frontier_points:
             all_valid_samples.append(point)
         else:
@@ -141,7 +160,7 @@ def run_backtracking_optimization(
             if replace_idx < config.max_frontier_points:
                 all_valid_samples[replace_idx] = point
 
-    def dfs(idx: int, remaining: int, partial_ret: float) -> None:
+    def dfs(idx: int, remaining: int, partial_ret: float, partial_w_sq: float) -> None:
         nonlocal nodes_visited, pruned_branches, search_exhausted
         if nodes_visited >= config.max_nodes:
             search_exhausted = False
@@ -158,7 +177,7 @@ def run_backtracking_optimization(
 
         rem_assets = n_assets - 1 - idx
         raw_low = min_units
-        raw_high = min(max_units, remaining)
+        raw_high = min(max_units, remaining) if non_negative_weights else max_units
         low = max(min_units, remaining - rem_assets * max_units)
         high = min(max_units, remaining - rem_assets * min_units)
 
@@ -171,32 +190,60 @@ def run_backtracking_optimization(
         if raw_high > high:
             pruned_branches += raw_high - high
 
-        for units in range(low, high + 1):
-            w_i = units / float(total_units)
-            next_ret = partial_ret + w_i * float(mu[idx])
-            rem_after = remaining - units
+        # Recorrer en orden descendente de unidades favorece los activos de mayor Sharpe primero
+        unit_range = (
+            range(high, low - 1, -1)
+            if config.objective != "min_volatility"
+            else range(low, high + 1)
+        )
 
-            # Poda Branch-and-Bound por cota superior de retorno
-            max_possible_ret = next_ret + (rem_after / float(total_units)) * float(
-                suffix_max_ret[idx + 1]
-            )
-            if config.min_return is not None and max_possible_ret < config.min_return - 1e-9:
+        for units in unit_range:
+            w_i = units * inv_total
+            next_ret = partial_ret + w_i * float(mu[idx])
+            next_w_sq = partial_w_sq + w_i * w_i
+            rem_after = remaining - units
+            rem_w = rem_after * inv_total
+
+            # Cota inferior espectral de volatilidad por Cauchy-Schwarz
+            min_norm_sq = next_w_sq + (rem_w * rem_w) / float(rem_assets)
+            vol_lb = math.sqrt(lambda_min * min_norm_sq)
+
+            if config.max_volatility is not None and vol_lb > config.max_volatility + 1e-9:
                 pruned_branches += 1
                 continue
-            if (
-                config.objective == "max_return"
-                and best_score > -1e17
-                and max_possible_ret < best_score - 1e-9
-            ):
-                pruned_branches += 1
-                continue
+
+            if config.objective == "min_volatility" and best_vol < float("inf"):
+                if vol_lb > best_vol + 1e-9:
+                    pruned_branches += 1
+                    continue
+
+            if non_negative_weights:
+                max_possible_ret = next_ret + rem_w * float(suffix_max_ret[idx + 1])
+                if config.min_return is not None and max_possible_ret < config.min_return - 1e-9:
+                    pruned_branches += 1
+                    continue
+                if (
+                    config.objective == "max_return"
+                    and best_score > -1e17
+                    and max_possible_ret < best_score - 1e-9
+                ):
+                    pruned_branches += 1
+                    continue
+                if config.objective == "max_sharpe" and best_sharpe > 1e-9:
+                    excess_ub = max_possible_ret - config.risk_free_rate
+                    if excess_ub <= 0.0:
+                        pruned_branches += 1
+                        continue
+                    if vol_lb > 1e-12 and (excess_ub / vol_lb) < best_sharpe - 1e-9:
+                        pruned_branches += 1
+                        continue
 
             current_units[idx] = units
-            dfs(idx + 1, rem_after, next_ret)
+            dfs(idx + 1, rem_after, next_ret, next_w_sq)
             if not search_exhausted:
                 return
 
-    dfs(0, total_units, 0.0)
+    dfs(0, total_units, 0.0, 0.0)
 
     if best_point is None:
         raise ValueError(

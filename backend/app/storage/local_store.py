@@ -1,22 +1,42 @@
 """Almacenamiento local ligero en archivos JSON (sin SQL ni servidores externos).
 
-Guarda:
-- `assets.json`: catálogo de activos financieros registrados.
-- `prices/<TICKER>.json`: caché local de precios históricos OHLCV.
-- `simulations.json`: historial de simulaciones, optimizaciones, stress tests y benchmarks.
+Thread-safe entre múltiples instancias mediante locks compartidos por directorio,
+escrituras atómicas con archivos temporales únicos y `allow_nan=False`.
 """
 
 import json
 import os
-import re
+import tempfile
 import threading
+import time
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
+_LOCKS_GUARD = threading.Lock()
+_DIR_LOCKS: dict[Path, threading.RLock] = {}
+
+
+def _get_dir_lock(data_dir: Path) -> threading.RLock:
+    resolved = data_dir.resolve()
+    with _LOCKS_GUARD:
+        lock = _DIR_LOCKS.get(resolved)
+        if lock is None:
+            lock = threading.RLock()
+            _DIR_LOCKS[resolved] = lock
+        return lock
+
 
 def _safe_filename(ticker: str) -> str:
-    return re.sub(r"[^A-Z0-9._-]", "_", ticker.strip().upper())
+    """Codificación determinista sin colisiones para nombres de archivo (BRK/B != BRK_B)."""
+    cleaned = ticker.strip().upper()
+    parts: list[str] = []
+    for ch in cleaned:
+        if ("A" <= ch <= "Z") or ("0" <= ch <= "9") or ch in ("-", "."):
+            parts.append(ch)
+        else:
+            parts.append(f"_{ord(ch):02X}_")
+    return "".join(parts) or "UNKNOWN"
 
 
 class LocalJSONStore:
@@ -27,7 +47,7 @@ class LocalJSONStore:
         self.prices_dir = self.data_dir / "prices"
         self.assets_file = self.data_dir / "assets.json"
         self.simulations_file = self.data_dir / "simulations.json"
-        self._lock = threading.RLock()
+        self._lock = _get_dir_lock(self.data_dir)
         self._ensure_dirs()
 
     def _ensure_dirs(self) -> None:
@@ -39,16 +59,38 @@ class LocalJSONStore:
             return default
         try:
             with path.open("r", encoding="utf-8") as f:
-                return json.load(f)
+                data = json.load(f)
+            if isinstance(default, list) and not isinstance(data, list):
+                return default
+            if isinstance(default, dict) and not isinstance(data, dict):
+                return default
+            return data
         except (OSError, json.JSONDecodeError):
             return default
 
     def _write_json(self, path: Path, payload: Any) -> None:
         self._ensure_dirs()
-        tmp_path = path.with_suffix(path.suffix + ".tmp")
-        with tmp_path.open("w", encoding="utf-8") as f:
-            json.dump(payload, f, ensure_ascii=False, indent=2)
-        os.replace(tmp_path, path)
+        fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.stem}.", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(payload, f, ensure_ascii=False, indent=2, allow_nan=False)
+                f.flush()
+            # Reintento breve para tolerar bloqueos transitorios de antivirus/FS en Windows
+            for attempt in range(5):
+                try:
+                    os.replace(tmp_name, path)
+                    return
+                except PermissionError:
+                    if attempt == 4:
+                        raise
+                    time.sleep(0.02 * (attempt + 1))
+        except Exception:
+            if os.path.exists(tmp_name):
+                try:
+                    os.unlink(tmp_name)
+                except OSError:
+                    pass
+            raise
 
     def check_health(self) -> bool:
         try:
@@ -184,7 +226,6 @@ class LocalJSONStore:
                 **record,
             }
             sims.append(entry)
-            # Mantener máximo 200 ejecuciones recientes para mantener el archivo ágil
             if len(sims) > 200:
                 sims = sims[-200:]
             self._write_json(self.simulations_file, sims)

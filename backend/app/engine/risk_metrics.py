@@ -1,4 +1,4 @@
-"""Métricas probabilísticas de riesgo financiero: VaR, CVaR, volatilidad y Sharpe."""
+"""Métricas probabilísticas de riesgo financiero: VaR, CVaR exacto, volatilidad, Sharpe y MCSE."""
 
 from dataclasses import dataclass
 
@@ -30,6 +30,35 @@ class RiskSummary:
     p5_final_value: float
     median_final_value: float
     p95_final_value: float
+    mcse_expected_return: float = 0.0
+    ci_95_return_low: float = 0.0
+    ci_95_return_high: float = 0.0
+
+
+def _exact_discrete_cvar(losses: np.ndarray, alpha: float) -> float:
+    """Calcula el Expected Shortfall (CVaR) discreto exacto (Acerbi–Tasche) aun con empates.
+
+    Args:
+        losses: Vector de pérdidas `-total_returns` (valores positivos = pérdida).
+        alpha: Masa de cola superior en pérdidas (ej. 0.05 para CVaR 95%, 0.01 para CVaR 99%).
+    """
+    n = losses.size
+    if n == 0:
+        return 0.0
+    sorted_losses = np.sort(losses)[::-1]  # Mayor pérdida primero
+    tail_mass = alpha * n
+    k = int(np.floor(tail_mass))
+    frac = tail_mass - k
+
+    if k == 0:
+        return float(sorted_losses[0])
+    if k >= n:
+        return float(np.mean(sorted_losses))
+
+    weighted_sum = float(np.sum(sorted_losses[:k]))
+    if frac > 0.0:
+        weighted_sum += frac * float(sorted_losses[k])
+    return weighted_sum / tail_mass
 
 
 def compute_risk_metrics(
@@ -39,43 +68,45 @@ def compute_risk_metrics(
     risk_free_rate: float = 0.04,
     analytical_volatility: float | None = None,
 ) -> RiskSummary:
-    """Calcula VaR, CVaR, volatilidad anualizada, Sharpe y percentiles de riesgo."""
+    """Calcula VaR, CVaR exacto, volatilidad anualizada, Sharpe, percentiles y MCSE."""
     if final_values.size == 0:
         raise ValueError("final_values no puede estar vacío.")
     if initial_capital <= 0:
         raise ValueError("initial_capital debe ser mayor que cero.")
+    if horizon_days <= 0:
+        raise ValueError("horizon_days debe ser mayor que cero.")
 
     total_returns = (final_values - initial_capital) / initial_capital
     expected_return = float(np.mean(total_returns))
+    n_sims = total_returns.size
+
+    sample_std = float(np.std(total_returns, ddof=1)) if n_sims > 1 else 0.0
+    mcse = sample_std / float(np.sqrt(n_sims)) if n_sims > 1 else 0.0
+    ci_half = 1.959964 * mcse
 
     years = horizon_days / 252.0
-    if years > 0 and (1.0 + expected_return) > 0:
+    if (1.0 + expected_return) > 0:
         annualized_return = float((1.0 + expected_return) ** (1.0 / years) - 1.0)
     else:
         annualized_return = -1.0
 
-    if analytical_volatility is not None and analytical_volatility > 0:
+    if analytical_volatility is not None and analytical_volatility >= 0:
         volatility = float(analytical_volatility)
     else:
-        empirical_std = float(np.std(total_returns, ddof=1)) if total_returns.size > 1 else 0.0
-        volatility = empirical_std / float(np.sqrt(years)) if years > 0 else empirical_std
+        volatility = sample_std / float(np.sqrt(years))
 
-    q05 = float(np.percentile(total_returns, 5))
-    q01 = float(np.percentile(total_returns, 1))
+    losses = -total_returns
+    var_95 = float(np.percentile(losses, 95))
+    var_99 = float(np.percentile(losses, 99))
 
-    var_95 = -q05
-    var_99 = -q01
-
-    tail_95 = total_returns[total_returns <= q05]
-    tail_99 = total_returns[total_returns <= q01]
-    cvar_95 = float(-np.mean(tail_95)) if tail_95.size > 0 else var_95
-    cvar_99 = float(-np.mean(tail_99)) if tail_99.size > 0 else var_99
+    cvar_95 = max(var_95, _exact_discrete_cvar(losses, alpha=0.05))
+    cvar_99 = max(var_99, _exact_discrete_cvar(losses, alpha=0.01))
 
     var_95_amount = float(var_95 * initial_capital)
     cvar_95_amount = float(cvar_95 * initial_capital)
 
     sharpe_ratio = (
-        float((annualized_return - risk_free_rate) / volatility) if volatility > 1e-12 else 0.0
+        float((annualized_return - risk_free_rate) / volatility) if volatility > 1e-10 else 0.0
     )
     loss_probability = float(np.mean(final_values < initial_capital))
 
@@ -96,6 +127,9 @@ def compute_risk_metrics(
         p5_final_value=round(float(p5_val), 2),
         median_final_value=round(float(p50_val), 2),
         p95_final_value=round(float(p95_val), 2),
+        mcse_expected_return=round(mcse, 6),
+        ci_95_return_low=round(expected_return - ci_half, 6),
+        ci_95_return_high=round(expected_return + ci_half, 6),
     )
 
 
@@ -105,6 +139,8 @@ def build_histogram(
     bins: int = 36,
 ) -> list[HistogramBin]:
     """Construye los bins del histograma marcando la cola de riesgo <= VaR 95%."""
+    if final_values.size == 0:
+        return []
     counts, edges = np.histogram(final_values, bins=bins)
     result: list[HistogramBin] = []
     for idx, count in enumerate(counts):

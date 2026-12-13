@@ -198,7 +198,8 @@ class OptimizationService:
         if request.target_sharpe is not None:
             effective_target = request.target_sharpe
         else:
-            effective_target = round(bt_sharpe * 0.95 if bt_sharpe > 0 else bt_sharpe - 0.05, 4)
+            raw_target = bt_sharpe * 0.95 if bt_sharpe > 0 else bt_sharpe - 0.05
+            effective_target = round(max(-5.0, min(10.0, raw_target)), 4)
 
         lv_res = self.run_las_vegas(
             LasVegasRequest(

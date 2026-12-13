@@ -8,6 +8,7 @@ import numpy as np
 from app.engine.monte_carlo import (
     MonteCarloConfig,
     PercentilePoint,
+    _draw_standard_normals,
     _safe_cholesky,
     _select_time_indices,
 )
@@ -148,24 +149,35 @@ def _simulate_from_moments(
     asset_initial_factors: np.ndarray,
     seed: int,
 ) -> tuple[RiskSummary, list[PercentilePoint]]:
-    """Ejecuta simulación Monte Carlo vectorizada desde (μ, Σ) con factores de choque inicial."""
+    """Ejecuta simulación Monte Carlo vectorizada desde (μ_log, Σ) con factores de choque."""
     n_assets = mean_daily.shape[0]
     chol = _safe_cholesky(cov_daily)
-    drift = mean_daily - 0.5 * np.diag(cov_daily)
-    analytical_vol = float(np.sqrt(max(float(weights @ cov_daily @ weights), 0.0)) * np.sqrt(252.0))
+    # mean_daily ya es la media de log-retornos (incluye el término de Itô)
+    drift = mean_daily
+
+    # Pesos efectivos post-choque inicial para volatilidad analítica coherente con V_0
+    post_shock_exposure = weights * asset_initial_factors
+    analytical_vol = float(
+        np.sqrt(max(float(post_shock_exposure @ cov_daily @ post_shock_exposure), 0.0))
+        * np.sqrt(252.0)
+    )
 
     time_indices = _select_time_indices(config.horizon_days, config.max_timeline_points)
     n_time_pts = time_indices.size
 
     rng = np.random.default_rng(seed)
     total_sims = config.num_simulations
-    chunk_size = max(1, min(config.chunk_size, total_sims))
+    chunk_size = max(2, min(config.chunk_size, total_sims))
+    if chunk_size % 2 == 1 and chunk_size < total_sims:
+        chunk_size += 1
     timeline_matrix = np.empty((total_sims, n_time_pts), dtype=np.float64)
 
     offset = 0
     while offset < total_sims:
         batch = min(chunk_size, total_sims - offset)
-        z = rng.standard_normal((batch, config.horizon_days, n_assets))
+        z = _draw_standard_normals(
+            rng, batch, config.horizon_days, n_assets, config.use_antithetic
+        )
         daily_log_ret = drift + (z @ chol.T)
         cum_log_ret = np.cumsum(daily_log_ret, axis=1)
 
@@ -218,16 +230,22 @@ def run_stress_test(
 
     n_assets = len(tickers)
     w = np.asarray(weights, dtype=np.float64)
-    w = w / float(np.sum(w))
+    w_sum = float(np.sum(w))
+    if w_sum <= 0:
+        raise ValueError("La suma de los pesos debe ser positiva.")
+    w = w / w_sum
 
     mean_daily = np.mean(log_returns, axis=0)
     cov_daily = np.cov(log_returns, rowvar=False, ddof=1)
     if cov_daily.ndim == 0:
         cov_daily = np.array([[float(cov_daily)]], dtype=np.float64)
 
-    shared_seed = config.seed if config.seed is not None else 42
+    # Semilla compartida CRN: si el usuario no fija seed, generamos una entropía fresca
+    if config.seed is not None:
+        shared_seed = int(config.seed)
+    else:
+        shared_seed = int(np.random.SeedSequence().entropy % (2**31 - 1))
 
-    # 1. Escenario base (sin choques iniciales)
     base_factors = np.ones(n_assets, dtype=np.float64)
     baseline_risk, baseline_percentiles = _simulate_from_moments(
         mean_daily=mean_daily,
@@ -238,7 +256,6 @@ def run_stress_test(
         seed=shared_seed,
     )
 
-    # 2. Escenario de crisis (misma semilla para comparación emparejada CRN)
     stressed_mean, stressed_cov = apply_stress_to_moments(mean_daily, cov_daily, scenario)
     stressed_factors = np.empty(n_assets, dtype=np.float64)
     for i, ticker in enumerate(tickers):

@@ -87,10 +87,12 @@ export function AssetsPage() {
   );
 
   useEffect(() => {
-    if (selectedTicker) {
-      void fetchHistory(selectedTicker, period, false);
+    const toFetch = new Set<string>(compareTickers);
+    if (selectedTicker) toFetch.add(selectedTicker);
+    for (const ticker of toFetch) {
+      void fetchHistory(ticker, period, false);
     }
-  }, [selectedTicker, period, fetchHistory]);
+  }, [selectedTicker, compareTickers, period, fetchHistory]);
 
   const handleAddTicker = async (symbol: string) => {
     const clean = symbol.trim().toUpperCase();

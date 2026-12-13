@@ -128,7 +128,7 @@ class BenchmarkService:
                 operations_summary=(
                     f"{request.num_simulations:,} escenarios × {request.horizon_days}d"
                 ),
-                sharpe_or_metric=mc_bench.risk.sharpe_ratio,
+                sharpe_or_metric=mc_bench.seq_risk.sharpe_ratio,
             ),
             AlgorithmComparisonItem(
                 algorithm=f"monte_carlo_{request.backend}",
@@ -139,7 +139,7 @@ class BenchmarkService:
                     f"Speedup {best_mc.speedup:.2f}× · "
                     f"{best_mc.throughput_per_sec:,.0f} sims/s"
                 ),
-                sharpe_or_metric=mc_bench.risk.sharpe_ratio,
+                sharpe_or_metric=mc_bench.best_risk.sharpe_ratio,
             ),
             AlgorithmComparisonItem(
                 algorithm="backtracking",

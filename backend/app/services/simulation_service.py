@@ -43,7 +43,8 @@ class SimulationService:
         tickers: list[str],
         period: str,
     ) -> tuple[np.ndarray, int]:
-        series_map: dict[str, pd.Series] = {}
+        """Calcula log-retornos diarios por calendario propio antes de alinear por fecha común."""
+        ret_map: dict[str, pd.Series] = {}
         for ticker in tickers:
             history = self.asset_service.get_asset_history(
                 ticker=ticker,
@@ -52,17 +53,18 @@ class SimulationService:
             )
             dates = [p.price_date for p in history.prices]
             closes = [p.adj_close for p in history.prices]
-            series_map[ticker] = pd.Series(closes, index=pd.Index(dates, name="price_date"))
+            s = pd.Series(closes, index=pd.Index(dates, name="price_date")).sort_index()
+            s = s[s > 0]
+            ret_map[ticker] = np.log(s / s.shift(1)).dropna()
 
-        price_df = pd.DataFrame(series_map).dropna(how="any").sort_index()
-        if len(price_df) < MIN_COMMON_TRADING_DAYS:
+        aligned_returns = pd.DataFrame(ret_map).dropna(how="any").sort_index()
+        if len(aligned_returns) < MIN_COMMON_TRADING_DAYS - 1:
             raise InsufficientHistoricalDataError(
-                f"Los activos {', '.join(tickers)} solo comparten {len(price_df)} sesiones "
-                f"históricas comunes (mínimo requerido: {MIN_COMMON_TRADING_DAYS})."
+                f"Los activos {', '.join(tickers)} solo comparten {len(aligned_returns)} retornos "
+                f"diarios comunes (mínimo requerido: {MIN_COMMON_TRADING_DAYS - 1})."
             )
 
-        log_returns_df = np.log(price_df / price_df.shift(1)).dropna(how="any")
-        return log_returns_df.to_numpy(dtype=np.float64), int(len(price_df))
+        return aligned_returns.to_numpy(dtype=np.float64), int(len(aligned_returns) + 1)
 
     def run_monte_carlo(self, request: MonteCarloRequest) -> MonteCarloResponse:
         tickers = list(request.weights.keys())
@@ -78,6 +80,7 @@ class SimulationService:
             initial_capital=request.initial_capital,
             risk_free_rate=request.risk_free_rate,
             seed=request.seed,
+            use_antithetic=request.use_antithetic,
         )
         output = run_monte_carlo_simulation(
             log_returns=log_returns,

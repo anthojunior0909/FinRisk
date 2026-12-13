@@ -76,6 +76,7 @@ export interface MonteCarloRequest {
   horizon_days: number;
   risk_free_rate: number;
   seed?: number | null;
+  use_antithetic?: boolean;
 }
 
 export interface RiskMetrics {
@@ -93,6 +94,9 @@ export interface RiskMetrics {
   p5_final_value: number;
   median_final_value: number;
   p95_final_value: number;
+  mcse_expected_return?: number;
+  ci_95_return_low?: number;
+  ci_95_return_high?: number;
 }
 
 export interface PercentilePoint {
@@ -284,6 +288,7 @@ export interface StressBatteryRequest {
   horizon_days: number;
   risk_free_rate: number;
   seed?: number | null;
+  use_antithetic?: boolean;
 }
 
 export interface StressBatteryItem {

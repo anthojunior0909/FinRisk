@@ -332,6 +332,11 @@ export function OptimizationPage() {
                 <span>Nodos visitados: <strong>{comparison.backtracking.nodes_visited.toLocaleString()}</strong></span>
                 <span>Carteras válidas: <strong>{comparison.backtracking.valid_portfolios_evaluated.toLocaleString()}</strong></span>
                 <span>Ramas podadas: <strong className="text-emerald-300">{comparison.backtracking.pruned_branches.toLocaleString()}</strong></span>
+                {!comparison.backtracking.search_exhausted && (
+                  <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] text-amber-300">
+                    Búsqueda parcial (tope de nodos)
+                  </span>
+                )}
               </div>
             </article>
 

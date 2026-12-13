@@ -31,7 +31,11 @@ export function SpeedupChart({ scaling }: SpeedupChartProps) {
           <LineChart data={scaling} margin={{ top: 8, right: 20, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
             <XAxis
+              type="number"
               dataKey="num_workers"
+              domain={["dataMin", "dataMax"]}
+              allowDecimals={false}
+              ticks={scaling.map((s) => s.num_workers)}
               stroke="#64748b"
               tick={{ fill: "#94a3b8", fontSize: 11 }}
               tickFormatter={(w: number) => `${w}w`}

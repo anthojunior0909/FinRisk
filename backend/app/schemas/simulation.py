@@ -20,6 +20,7 @@ class MonteCarloRequest(BaseModel):
     horizon_days: int = Field(default=252, ge=5, le=1260)
     risk_free_rate: float = Field(default=0.04, ge=-0.1, le=0.5)
     seed: int | None = Field(default=None, ge=0, le=2_147_483_647)
+    use_antithetic: bool = Field(default=True)
 
     @field_validator("weights")
     @classmethod
@@ -58,6 +59,9 @@ class RiskMetricsResponse(BaseModel):
     p5_final_value: float
     median_final_value: float
     p95_final_value: float
+    mcse_expected_return: float = 0.0
+    ci_95_return_low: float = 0.0
+    ci_95_return_high: float = 0.0
 
 
 class PercentilePointResponse(BaseModel):

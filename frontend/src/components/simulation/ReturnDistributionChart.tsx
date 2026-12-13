@@ -22,6 +22,16 @@ export function ReturnDistributionChart({
   initialCapital,
   p5FinalValue,
 }: ReturnDistributionChartProps) {
+  if (histogram.length === 0) {
+    return null;
+  }
+
+  const closestInitialMidpoint = histogram.reduce((closest, bin) =>
+    Math.abs(bin.midpoint - initialCapital) < Math.abs(closest.midpoint - initialCapital)
+      ? bin
+      : closest
+  ).midpoint;
+
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -76,14 +86,7 @@ export function ReturnDistributionChart({
               formatter={(count: number) => [`${count} escenarios`, "Frecuencia"]}
             />
             <ReferenceLine
-              x={
-                histogram.reduce((closest, bin) =>
-                  Math.abs(bin.midpoint - initialCapital) <
-                  Math.abs(closest.midpoint - initialCapital)
-                    ? bin
-                    : closest
-                ).midpoint
-              }
+              x={closestInitialMidpoint}
               stroke="#38bdf8"
               strokeDasharray="4 4"
             />

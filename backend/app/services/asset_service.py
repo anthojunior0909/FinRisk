@@ -161,13 +161,14 @@ def _cache_covers_range(
     max_cached = date.fromisoformat(last_str)
     covers_start = min_cached <= (start_date + timedelta(days=7))
 
+    today_utc = datetime.now(UTC).date()
     last_sync_str = asset.get("last_synced_at")
     synced_today = False
     if last_sync_str:
-        synced_today = datetime.fromisoformat(last_sync_str).date() >= date.today()
+        synced_today = datetime.fromisoformat(last_sync_str).date() >= today_utc
 
     covers_end = (max_cached >= (end_date - timedelta(days=4))) or (
-        synced_today and end_date >= date.today()
+        synced_today and end_date >= today_utc
     )
     return covers_start and covers_end
 

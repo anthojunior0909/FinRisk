@@ -24,6 +24,15 @@ class BenchmarkRequest(BaseModel):
     max_iterations: int = Field(default=20_000, ge=500, le=100_000)
     seed: int | None = Field(default=42, ge=0, le=2_147_483_647)
 
+    @field_validator("worker_counts")
+    @classmethod
+    def validate_worker_counts(cls, raw: list[int] | None) -> list[int] | None:
+        if raw is None:
+            return None
+        if not raw or any(w < 1 or w > 32 for w in raw):
+            raise ValueError("Cada valor en worker_counts debe estar entre 1 y 32.")
+        return raw
+
     @field_validator("tickers")
     @classmethod
     def normalize_tickers(cls, raw: list[str]) -> list[str]:

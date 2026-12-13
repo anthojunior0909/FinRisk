@@ -31,28 +31,31 @@ export function MultiAssetComparisonChart({
       return [];
     }
 
-    const byDate = new Map<string, Record<string, number | string>>();
-    const basePriceByTicker: Record<string, number> = {};
-
-    for (const h of active) {
-      const firstValid = h.prices.find((p) => p.adj_close > 0);
-      if (!firstValid) continue;
-      basePriceByTicker[h.asset.ticker] = firstValid.adj_close;
-    }
-
-    for (const h of active) {
-      const base = basePriceByTicker[h.asset.ticker];
-      if (!base) continue;
-      for (const point of h.prices) {
-        const entry = byDate.get(point.price_date) ?? { price_date: point.price_date };
-        entry[h.asset.ticker] = Number(((point.adj_close / base) * 100).toFixed(2));
-        byDate.set(point.price_date, entry);
-      }
-    }
-
-    return Array.from(byDate.values()).sort((a, b) =>
-      String(a.price_date).localeCompare(String(b.price_date))
+    // Encontrar la primera fecha común entre todos los activos para normalizar base 100 sin sesgo
+    const dateMaps = active.map(
+      (h) => new Map(h.prices.filter((p) => p.adj_close > 0).map((p) => [p.price_date, p.adj_close]))
     );
+    const commonDates = Array.from(dateMaps[0].keys())
+      .filter((d) => dateMaps.every((m) => m.has(d)))
+      .sort();
+
+    if (commonDates.length === 0) {
+      return [];
+    }
+
+    const baseDate = commonDates[0];
+    const basePrices = active.map((_, idx) => dateMaps[idx].get(baseDate) ?? 1);
+
+    return commonDates.map((d) => {
+      const row: Record<string, number | string> = { price_date: d };
+      active.forEach((h, idx) => {
+        const val = dateMaps[idx].get(d);
+        if (val !== undefined && basePrices[idx] > 0) {
+          row[h.asset.ticker] = Number(((val / basePrices[idx]) * 100).toFixed(2));
+        }
+      });
+      return row;
+    });
   }, [histories, tickers]);
 
   if (chartData.length === 0) {

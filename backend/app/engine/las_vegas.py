@@ -1,4 +1,4 @@
-"""Búsqueda probabilística de distribuciones óptimas mediante algoritmo Las Vegas."""
+"""Búsqueda probabilística Las Vegas con muestreo uniforme Hit-and-Run MCMC en politopos."""
 
 import time
 from dataclasses import dataclass
@@ -37,38 +37,70 @@ class LasVegasOutput:
     frontier_sample: list[PortfolioPoint]
 
 
+def _hit_and_run_step(
+    rng: np.random.Generator,
+    current: np.ndarray,
+    min_w: float,
+    max_w: float,
+) -> np.ndarray:
+    """Ejecuta un paso Hit-and-Run uniforme sobre {w in [min_w, max_w]^N : sum(w) = 1}."""
+    n = current.size
+    d = rng.standard_normal(n)
+    d -= float(np.mean(d))
+    norm = float(np.linalg.norm(d))
+    if norm <= 1e-12:
+        return current
+    d /= norm
+
+    t_min = -float("inf")
+    t_max = float("inf")
+    for i in range(n):
+        di = float(d[i])
+        if abs(di) <= 1e-15:
+            continue
+        low_i = (min_w - float(current[i])) / di
+        high_i = (max_w - float(current[i])) / di
+        if di > 0.0:
+            if low_i > t_min:
+                t_min = low_i
+            if high_i < t_max:
+                t_max = high_i
+        else:
+            if high_i > t_min:
+                t_min = high_i
+            if low_i < t_max:
+                t_max = low_i
+
+    if not (np.isfinite(t_min) and np.isfinite(t_max)) or t_max <= t_min:
+        return current
+
+    step = float(rng.uniform(t_min, t_max))
+    nxt = current + step * d
+    nxt = np.clip(nxt, min_w, max_w)
+    total = float(np.sum(nxt))
+    return nxt / total if total > 0 else current
+
+
 def _sample_bounded_weights(
     rng: np.random.Generator,
     n_assets: int,
     min_w: float,
     max_w: float,
+    state: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Genera un vector de pesos aleatorio en [min_w, max_w]^N con suma exacta 1.0."""
-    slack = 1.0 - n_assets * min_w
-    cap = max_w - min_w
-    if slack <= 1e-12:
+    """Muestrea uniformemente sobre el símplex acotado [min_w, max_w]^N sin sesgo de frontera."""
+    if abs(max_w - min_w) <= 1e-12 or abs(1.0 - n_assets * min_w) <= 1e-12:
         return np.full(n_assets, 1.0 / n_assets, dtype=np.float64)
 
-    alloc = rng.dirichlet(np.ones(n_assets, dtype=np.float64)) * slack
-
-    # Proyección iterativa para respetar cota superior `cap` preservando suma = slack
-    for _ in range(n_assets + 2):
-        over = alloc > cap + 1e-12
-        if not np.any(over):
-            break
-        excess = float(np.sum(alloc[over] - cap))
-        alloc[over] = cap
-        free = ~over
-        if not np.any(free):
-            break
-        room = np.maximum(cap - alloc[free], 0.0)
-        room_sum = float(np.sum(room))
-        if room_sum <= 1e-12:
-            break
-        alloc[free] += excess * (room / room_sum)
-
-    weights = min_w + alloc
-    return weights / float(np.sum(weights))
+    current = (
+        state
+        if state is not None
+        else np.full(n_assets, 1.0 / n_assets, dtype=np.float64)
+    )
+    # 2 pasos de adelgazamiento (thinning) por muestra para baja autocorrelación
+    current = _hit_and_run_step(rng, current, min_w, max_w)
+    current = _hit_and_run_step(rng, current, min_w, max_w)
+    return current
 
 
 def run_las_vegas_optimization(
@@ -77,7 +109,7 @@ def run_las_vegas_optimization(
     tickers: list[str],
     config: LasVegasConfig,
 ) -> LasVegasOutput:
-    """Ejecuta Las Vegas hasta hallar una cartera verificada o agotar el presupuesto."""
+    """Ejecuta Las Vegas con muestreo uniforme Hit-and-Run hasta hallar cartera verificada."""
     t0 = time.perf_counter()
 
     n_assets = len(tickers)
@@ -99,6 +131,13 @@ def run_las_vegas_optimization(
     cov = np.asarray(cov_annual, dtype=np.float64)
     rng = np.random.default_rng(config.seed)
 
+    # Burn-in breve de Hit-and-Run para estacionariedad uniforme en el politopo
+    chain_state = np.full(n_assets, 1.0 / n_assets, dtype=np.float64)
+    for _ in range(15):
+        chain_state = _hit_and_run_step(
+            rng, chain_state, config.min_weight_per_asset, config.max_weight_per_asset
+        )
+
     success = False
     best_sharpe = -1e18
     best_point: PortfolioPoint | None = None
@@ -109,9 +148,14 @@ def run_las_vegas_optimization(
 
     for iteration in range(1, config.max_iterations + 1):
         iterations_used = iteration
-        w = _sample_bounded_weights(
-            rng, n_assets, config.min_weight_per_asset, config.max_weight_per_asset
+        chain_state = _sample_bounded_weights(
+            rng,
+            n_assets,
+            config.min_weight_per_asset,
+            config.max_weight_per_asset,
+            state=chain_state,
         )
+        w = chain_state
         port_ret = float(w @ mu)
         port_vol = float(np.sqrt(max(float(w @ cov @ w), 0.0)))
         port_sharpe = (
@@ -145,7 +189,6 @@ def run_las_vegas_optimization(
                 ConvergencePoint(iteration=iteration, best_sharpe=round(port_sharpe, 4))
             )
 
-        # Condición Las Vegas: parada inmediata al verificar solución válida que alcanza el objetivo
         if port_sharpe >= config.target_sharpe:
             success = True
             best_point = point

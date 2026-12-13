@@ -162,7 +162,7 @@ export function StressTestPage() {
         weights: buildDecimalWeights(),
         period,
         initial_capital: initialCapital,
-        num_simulations: Math.min(numSimulations, 5_000),
+        num_simulations: numSimulations,
         horizon_days: horizonDays,
         risk_free_rate: 0.04,
         seed: 42,
@@ -532,7 +532,8 @@ export function StressTestPage() {
                 {(stressResult.stressed_risk.var_95 * 100).toFixed(2)}%
               </p>
               <p className="mt-0.5 text-[11px] text-slate-400">
-                Δ +{(stressResult.impact.var_95_delta * 100).toFixed(2)} pts vs Base
+                Δ {stressResult.impact.var_95_delta >= 0 ? "+" : ""}
+                {(stressResult.impact.var_95_delta * 100).toFixed(2)} pts vs Base
               </p>
             </div>
 
@@ -542,7 +543,8 @@ export function StressTestPage() {
                 {(stressResult.stressed_risk.cvar_95 * 100).toFixed(2)}%
               </p>
               <p className="mt-0.5 text-[11px] text-slate-400">
-                Δ +{(stressResult.impact.cvar_95_delta * 100).toFixed(2)} pts vs Base
+                Δ {stressResult.impact.cvar_95_delta >= 0 ? "+" : ""}
+                {(stressResult.impact.cvar_95_delta * 100).toFixed(2)} pts vs Base
               </p>
             </div>
 

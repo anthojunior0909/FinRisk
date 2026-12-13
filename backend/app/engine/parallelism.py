@@ -8,7 +8,7 @@ from typing import Literal
 
 import numpy as np
 
-from app.engine.monte_carlo import MonteCarloConfig, _safe_cholesky
+from app.engine.monte_carlo import MonteCarloConfig, _draw_standard_normals, _safe_cholesky
 from app.engine.risk_metrics import RiskSummary, compute_risk_metrics
 
 ExecutionBackend = Literal["threads", "processes"]
@@ -34,6 +34,8 @@ class ParallelMonteCarloOutput:
     num_simulations: int
     horizon_days: int
     risk: RiskSummary
+    seq_risk: RiskSummary
+    best_risk: RiskSummary
 
 
 def get_recommended_worker_counts(cpu_count: int | None = None) -> list[int]:
@@ -58,21 +60,34 @@ def _run_mc_worker(
         np.ndarray,
         float,
         int,
+        bool,
         np.random.SeedSequence,
     ],
 ) -> np.ndarray:
     """Worker top-level (serializable para multiprocessing) que simula un lote."""
-    batch_sims, horizon_days, drift, chol, weights, initial_capital, chunk_size, seed_seq = args
+    (
+        batch_sims,
+        horizon_days,
+        drift,
+        chol,
+        weights,
+        initial_capital,
+        chunk_size,
+        use_antithetic,
+        seed_seq,
+    ) = args
     n_assets = drift.shape[0]
     rng = np.random.default_rng(seed_seq)
 
     final_values = np.empty(batch_sims, dtype=np.float64)
     offset = 0
-    step = max(1, min(chunk_size, batch_sims))
+    step = max(2, min(chunk_size, batch_sims))
+    if step % 2 == 1 and step < batch_sims:
+        step += 1
 
     while offset < batch_sims:
         n = min(step, batch_sims - offset)
-        z = rng.standard_normal((n, horizon_days, n_assets))
+        z = _draw_standard_normals(rng, n, horizon_days, n_assets, use_antithetic)
         daily_log_ret = drift + (z @ chol.T)
         cum_final_ret = np.sum(daily_log_ret, axis=1)
         asset_final_growth = np.exp(cum_final_ret)
@@ -90,24 +105,30 @@ def run_parallel_monte_carlo(
     backend: ExecutionBackend = "threads",
 ) -> tuple[RiskSummary, float]:
     """Ejecuta Monte Carlo distribuido en `num_workers` y devuelve (RiskSummary, elapsed_ms)."""
+    if num_workers < 1:
+        raise ValueError("num_workers debe ser al menos 1.")
+
     t0 = time.perf_counter()
 
     w = np.asarray(weights, dtype=np.float64)
-    w = w / float(np.sum(w))
-    mean_daily = np.mean(log_returns, axis=0)
+    w_sum = float(np.sum(w))
+    if w_sum <= 0:
+        raise ValueError("La suma de los pesos debe ser positiva.")
+    w = w / w_sum
+
+    # La media de log-retornos ya corresponde al drift de Itô
+    drift = np.mean(log_returns, axis=0)
     cov_daily = np.cov(log_returns, rowvar=False, ddof=1)
     if cov_daily.ndim == 0:
         cov_daily = np.array([[float(cov_daily)]], dtype=np.float64)
 
     chol = _safe_cholesky(cov_daily)
-    drift = mean_daily - 0.5 * np.diag(cov_daily)
     analytical_vol = float(np.sqrt(max(float(w @ cov_daily @ w), 0.0)) * np.sqrt(252.0))
 
-    workers = max(1, num_workers)
+    workers = int(num_workers)
     base_seed_seq = np.random.SeedSequence(config.seed)
     child_seeds = base_seed_seq.spawn(workers)
 
-    # Dividir simulaciones equitativamente entre los workers
     base_chunk = config.num_simulations // workers
     remainder = config.num_simulations % workers
     tasks = []
@@ -123,6 +144,7 @@ def run_parallel_monte_carlo(
                     w,
                     config.initial_capital,
                     config.chunk_size,
+                    config.use_antithetic,
                     child_seeds[i],
                 )
             )
@@ -156,11 +178,25 @@ def benchmark_monte_carlo_scaling(
     backend: ExecutionBackend = "threads",
 ) -> ParallelMonteCarloOutput:
     """Mide tiempo, Speedup (T1/Tp), Eficiencia (Sp/p) y Throughput al escalar workers."""
-    counts = sorted({1, *(worker_counts or get_recommended_worker_counts())})
+    raw_counts = worker_counts if worker_counts is not None else get_recommended_worker_counts()
+    if any(p < 1 for p in raw_counts):
+        raise ValueError("Todos los valores de worker_counts deben ser enteros >= 1.")
+    counts = sorted({1, *raw_counts})
+
+    # Warm-up ligero para estabilizar cachés de NumPy/BLAS antes de medir T1
+    warmup_cfg = MonteCarloConfig(
+        num_simulations=min(200, config.num_simulations),
+        horizon_days=min(20, config.horizon_days),
+        initial_capital=config.initial_capital,
+        risk_free_rate=config.risk_free_rate,
+        seed=config.seed,
+        use_antithetic=config.use_antithetic,
+    )
+    run_parallel_monte_carlo(log_returns, weights, warmup_cfg, num_workers=1, backend="threads")
 
     results: list[BenchmarkResult] = []
+    risk_by_workers: dict[int, RiskSummary] = {}
     t1_ms: float | None = None
-    last_risk: RiskSummary | None = None
 
     for p in counts:
         risk, elapsed_ms = run_parallel_monte_carlo(
@@ -170,7 +206,7 @@ def benchmark_monte_carlo_scaling(
             num_workers=p,
             backend=backend,
         )
-        last_risk = risk
+        risk_by_workers[p] = risk
         if p == 1:
             t1_ms = max(elapsed_ms, 0.01)
 
@@ -191,7 +227,6 @@ def benchmark_monte_carlo_scaling(
         )
 
     best = max(results, key=lambda r: r.speedup)
-    assert last_risk is not None
     return ParallelMonteCarloOutput(
         results=results,
         best_num_workers=best.num_workers,
@@ -199,5 +234,7 @@ def benchmark_monte_carlo_scaling(
         backend=backend,
         num_simulations=config.num_simulations,
         horizon_days=config.horizon_days,
-        risk=last_risk,
+        risk=risk_by_workers[best.num_workers],
+        seq_risk=risk_by_workers[1],
+        best_risk=risk_by_workers[best.num_workers],
     )

@@ -40,6 +40,7 @@ export function MonteCarloPage() {
   const [period, setPeriod] = useState<HistoryPeriod>("1y");
   const [riskFreeRate, setRiskFreeRate] = useState(4.0);
   const [seedInput, setSeedInput] = useState("");
+  const [useAntithetic, setUseAntithetic] = useState(true);
 
   const [result, setResult] = useState<MonteCarloResponse | null>(null);
   const [historyList, setHistoryList] = useState<SimulationRunSummary[]>([]);
@@ -151,6 +152,7 @@ export function MonteCarloPage() {
         horizon_days: horizonDays,
         risk_free_rate: riskFreeRate / 100,
         seed: Number.isFinite(parsedSeed) ? parsedSeed : null,
+        use_antithetic: useAntithetic,
       });
 
       setResult(response);
@@ -405,6 +407,17 @@ export function MonteCarloPage() {
                   className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
                 />
               </label>
+              <label className="flex items-center gap-2 text-xs text-slate-300 sm:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={useAntithetic}
+                  onChange={(e) => setUseAntithetic(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-600 bg-slate-900"
+                />
+                <span>
+                  Reducción de varianza con <strong>Antithetic Variates</strong> (Z y −Z emparejados)
+                </span>
+              </label>
             </div>
 
             <button
@@ -480,6 +493,8 @@ export function MonteCarloPage() {
               </p>
               <p className="mt-0.5 text-[11px] text-slate-400">
                 Anual: {(result.risk.annualized_return * 100).toFixed(2)}%
+                {result.risk.mcse_expected_return !== undefined &&
+                  ` · ±${(result.risk.mcse_expected_return * 196).toFixed(2)}% (IC95)`}
               </p>
             </div>
 
