@@ -1,0 +1,1229 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FinRisk — Presentación Interactiva 3D</title>
+    <meta
+      name="description"
+      content="Presentación HTML interactiva con Reveal.js, GSAP y Three.js del simulador cuantitativo de inversiones y análisis probabilístico de riesgo financiero FinRisk (UNA Puno)."
+    />
+    <meta property="og:title" content="FinRisk — Presentación Interactiva 3D" />
+    <meta
+      property="og:description"
+      content="Presentación HTML interactiva con Reveal.js, GSAP y Three.js del simulador cuantitativo de inversiones y análisis probabilístico de riesgo financiero FinRisk (UNA Puno)."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body data-slide-index="0">
+    <!-- Three.js WebGL Stage (isolated empty container) -->
+    <div id="three-stage" data-testid="three-stage" aria-hidden="true"></div>
+    <div class="stage-scrim" aria-hidden="true"></div>
+
+    <!-- Prezi Spatial 2.5D Canvas Viewport -->
+    <main class="deck-shell prezi-viewport" id="prezi-viewport">
+      <div class="prezi-world" id="prezi-world">
+        <div id="prezi-constellation" aria-hidden="true"></div>
+        <div class="prezi-stations" id="finrisk-deck">
+          <!-- SLIDE 01: PORTADA INSTITUCIONAL -->
+          <section data-slide-id="portada">
+            <div class="slide-inner">
+              <div class="meta-line" data-anim="kicker">
+                <span>Universidad Nacional del Altiplano</span>
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <span>FIMEEyS</span>
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <span>Escuela Profesional de Ingeniería de Sistemas</span>
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <span>Puno - Perú · 2026-II</span>
+              </div>
+
+              <div class="hero-header" data-anim="title">
+                <img
+                  src="/assets/logo_unap.png"
+                  alt="Escudo institucional de la Universidad Nacional del Altiplano"
+                  class="unap-crest"
+                  referrerpolicy="no-referrer"
+                />
+                <div>
+                  <h1 class="hero-title">FinRisk: Riesgo Financiero Probabilístico</h1>
+                </div>
+              </div>
+
+              <p class="slide-lead" data-anim="lead">
+                Simulador de inversiones y análisis probabilístico de riesgo financiero:
+                fundamento matemático completo (24 ecuaciones), diseño algorítmico (Monte Carlo,
+                Las Vegas, Backtracking espectral y paralelismo) e ingeniería verificada.
+              </p>
+
+              <div class="meta-line" data-anim="lead">
+                <span>Curso: Análisis y Diseño de Algoritmos</span>
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <span>Docente: Ing. Ubaldo Mamani Allca</span>
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <span>Autor: Anthony Junior Quispe Cruz (Quinto Semestre)</span>
+              </div>
+
+              <div class="hero-actions" data-anim="card">
+                <button type="button" class="btn-primary" id="start-deck-btn">
+                  Iniciar recorrido completo →
+                </button>
+                <button type="button" class="btn-secondary" id="cover-overview-btn">
+                  Explorar 20 diapositivas
+                </button>
+              </div>
+
+              <div class="grid-4" data-anim="card">
+                <div class="kpi-card">
+                  <span class="kpi-value kpi-value--emerald tabular-nums" data-counter="20">20</span>
+                  <span class="kpi-label">Diapositivas del informe</span>
+                </div>
+                <div class="kpi-card">
+                  <span class="kpi-value kpi-value--sky tabular-nums" data-counter="24">24</span>
+                  <span class="kpi-label">Ecuaciones formales</span>
+                </div>
+                <div class="kpi-card">
+                  <span class="kpi-value kpi-value--amber tabular-nums" data-counter="4">4</span>
+                  <span class="kpi-label">Pseudocódigos animados</span>
+                </div>
+                <div class="kpi-card">
+                  <span class="kpi-value kpi-value--emerald tabular-nums" data-counter="38" data-suffix="/38">38/38</span>
+                  <span class="kpi-label">Pruebas verificadas</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- SLIDE 02: CAP. 1 RESUMEN EJECUTIVO -->
+          <section data-slide-id="resumen">
+            <div class="slide-inner">
+              <p class="kicker" data-anim="kicker">02 · Capítulo 1 · Resumen Ejecutivo</p>
+              <h2 class="slide-title" data-anim="title">
+                ¿Qué propone FinRisk frente a la incertidumbre financiera?
+              </h2>
+
+              <p class="slide-lead" data-anim="lead">
+                FinRisk aborda el problema clásico de estimar la distribución futura de riqueza y
+                pérdidas extremas de una cartera multi-activo bajo incertidumbre correlacionada, y
+                hallar asignaciones óptimas en espacios combinatorios de alta dimensionalidad.
+              </p>
+
+              <div class="grid-4" data-anim="card">
+                <article class="panel">
+                  <h3 class="panel-title">1. Simulación Estocástica</h3>
+                  <p class="panel-sub">
+                    GBM, t-Student multivariada, Markov de 3 regímenes y CCC-GARCH(1,1) con
+                    Antithetic Variates y fricciones reales.
+                  </p>
+                </article>
+                <article class="panel">
+                  <h3 class="panel-title">2. Riesgo y Validación</h3>
+                  <p class="panel-sub">
+                    VaR, CVaR discreto exacto, volatilidad anualizada, Sharpe, backtesting de
+                    Kupiec POF y Semáforo de Basilea.
+                  </p>
+                </article>
+                <article class="panel">
+                  <h3 class="panel-title">3. Optimización</h3>
+                  <p class="panel-sub">
+                    Markowitz estabilizado con Shrinkage (James–Stein y Ledoit–Wolf): Backtracking
+                    espectral vs. Las Vegas Hit-and-Run MCMC.
+                  </p>
+                </article>
+                <article class="panel">
+                  <h3 class="panel-title">4. Estrés y Paralelismo</h3>
+                  <p class="panel-sub">
+                    5 crisis históricas con Números Aleatorios Comunes (CRN) y benchmarks
+                    multi-núcleo bajo la Ley de Amdahl.
+                  </p>
+                </article>
+              </div>
+
+              <div class="meta-line" data-anim="row">
+                <span>Palabras clave:</span>
+                <span>Monte Carlo</span><span class="meta-sep">·</span>
+                <span>Las Vegas</span><span class="meta-sep">·</span>
+                <span>Branch-and-Bound</span><span class="meta-sep">·</span>
+                <span>Hit-and-Run MCMC</span><span class="meta-sep">·</span>
+                <span>VaR/CVaR</span><span class="meta-sep">·</span>
+                <span>Kupiec</span><span class="meta-sep">·</span>
+                <span>CCC-GARCH(1,1)</span><span class="meta-sep">·</span>
+                <span>Shrinkage</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- SLIDE 03: CAP. 2 INTRODUCCIÓN Y PROBLEMA -->
+          <section data-slide-id="problema">
+            <div class="slide-inner">
+              <p class="kicker" data-anim="kicker">03 · Capítulo 2.1 · Planteamiento del Problema</p>
+              <h2 class="slide-title" data-anim="title">
+                ¿Por qué fallan los métodos deterministas en carteras reales?
+              </h2>
+
+              <div class="grid-2">
+                <article class="panel" data-anim="card">
+                  <h3 class="panel-title">Por qué fallan las hojas de cálculo convencionales</h3>
+                  <ul class="bullet-list">
+                    <li data-anim="row">
+                      <strong>Subestimación de pérdidas extremas:</strong> asumir normalidad
+                      estricta y volatilidad constante oculta colas pesadas y episodios de contagio
+                      sistémico.
+                    </li>
+                    <li data-anim="row">
+                      <strong>Carteras inestables (maximizador de errores):</strong> optimizar
+                      Markowitz sin regularización sobrepondera activos con rachas alcistas
+                      pasajeras.
+                    </li>
+                    <li data-anim="row">
+                      <strong>Falta de auditoría histórica:</strong> sin backtesting out-of-sample
+                      es imposible saber si el modelo de riesgo habría funcionado en datos no vistos.
+                    </li>
+                  </ul>
+                </article>
+
+                <article class="panel" data-anim="card">
+                  <h3 class="panel-title">Respuesta ingenieril y algorítmica de FinRisk</h3>
+                  <ul class="bullet-list">
+                    <li data-anim="row">
+                      <strong>Sin solución analítica cerrada:</strong> al combinar rebalanceo
+                      periódico, comisiones bilaterales e impuestos sobre múltiples activos, se
+                      requiere simulación Monte Carlo vectorizada.
+                    </li>
+                    <li data-anim="row">
+                      <strong>Explosión combinatoria discreta:</strong> explorar pesos en N activos
+                      crece exponencialmente, exigiendo poda Branch-and-Bound o muestreo Las Vegas.
+                    </li>
+                    <li data-anim="row">
+                      <strong>Laboratorio sobre datos reales:</strong> audita simultáneamente la
+                      calidad financiera y el rendimiento computacional sobre series de Yahoo Finance.
+                    </li>
+                  </ul>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <!-- SLIDE 04: CAP. 2.2 OBJETIVOS Y 2.3 ALCANCE -->
+          <section data-slide-id="objetivos">
+            <div class="slide-inner">
+              <p class="kicker" data-anim="kicker">04 · Capítulos 2.2 y 2.3 · Objetivos y Alcance</p>
+              <h2 class="slide-title" data-anim="title">
+                ¿Qué objetivos resuelve FinRisk y cuál es su alcance real?
+              </h2>
+
+              <div class="panel" data-anim="card">
+                <h3 class="panel-title">Objetivo General</h3>
+                <p class="slide-lead">
+                  Diseñar, implementar y verificar una aplicación web de simulación financiera y
+                  análisis probabilístico de riesgo que integre algoritmos Monte Carlo, Las Vegas,
+                  Backtracking con poda y computación paralela sobre datos reales de mercado.
+                </p>
+              </div>
+
+              <div class="grid-2-weighted">
+                <article class="panel" data-anim="card">
+                  <h3 class="panel-title">Cinco Objetivos Específicos</h3>
+                  <ul class="bullet-list">
+                    <li data-anim="row">
+                      <strong>1. Ingesta y alineación real:</strong> caché local concurrente
+                      resolviendo calendarios mixtos (252 días hábiles vs. 365 días calendario).
+                    </li>
+                    <li data-anim="row">
+                      <strong>2. Monte Carlo multi-modelo:</strong> GBM, t-Student, Markov y
+                      CCC-GARCH(1,1) con Antithetic Variates y fricciones reales.
+                    </li>
+                    <li data-anim="row">
+                      <strong>3. Validación estadística:</strong> VaR, CVaR discreto exacto, Sharpe,
+                      prueba de Kupiec y Semáforo de Basilea.
+                    </li>
+                    <li data-anim="row">
+                      <strong>4. Optimización comparativa:</strong> Backtracking espectral vs. Las
+                      Vegas Hit-and-Run MCMC con Shrinkage.
+                    </li>
+                    <li data-anim="row">
+                      <strong>5. Estrés y paralelismo:</strong> crisis con contagio y medición de
+                      Speedup/eficiencia frente a la Ley de Amdahl.
+                    </li>
+                  </ul>
+                </article>
+
+                <article class="panel" data-anim="card">
+                  <h3 class="panel-title">Alcance y Organización del Informe</h3>
+                  <ul class="spec-list">
+                    <li class="spec-item" data-anim="row">
+                      <span class="spec-key">Propósito</span>
+                      <span class="spec-val">Académico y apoyo a decisión</span>
+                    </li>
+                    <li class="spec-item" data-anim="row">
+                      <span class="spec-key">Operativa real</span>
+                      <span class="spec-val">Sin órdenes en brókers</span>
+                    </li>
+                    <li class="spec-item" data-anim="row">
+                      <span class="spec-key">Capítulo 3</span>
+                      <span class="spec-val">Marco Teórico (3.1 a 3.8)</span>
+                    </li>
+                    <li class="spec-item" data-anim="row">
+                      <span class="spec-key">Anexos técnicos</span>
+                      <span class="spec-val">Módulos, Big-O, Pseudocódigos, QA</span>
+                    </li>
+                  </ul>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <!-- SLIDE 05: CAP. 3.1 MONTE CARLO VS LAS VEGAS -->
+          <section data-slide-id="paradigmas">
+            <div class="slide-inner">
+              <p class="kicker" data-anim="kicker">05 · Capítulo 3.1 · Algoritmos Probabilísticos</p>
+              <h2 class="slide-title" data-anim="title">
+                ¿Cuándo conviene usar Monte Carlo y cuándo Las Vegas?
+              </h2>
+
+              <div class="grid-2-weighted">
+                <article class="panel" data-anim="card">
+                  <h3 class="panel-title">Ecuaciones (1) y (2): Convergencia Monte Carlo</h3>
+                  <div class="formula-box" data-anim="formula">
+                    (1) θ̂<sub>M</sub> = (1/M) ∑<sub>k=1..M</sub> g(X<sub>k</sub>)
+                  </div>
+                  <div class="formula-box" data-anim="formula">
+                    (2) SE(θ̂<sub>M</sub>) = σ<sub>g</sub> / √M = O(1 / √M)
+                  </div>
+                  <div class="chart-frame" id="convergence-anim-chart"></div>
+                  <p class="panel-sub">
+                    Fuente reproducible: generador <strong>PCG64</strong> vía
+                    <code>numpy.random.default_rng(seed)</code> para reproducibilidad bit a bit.
+                  </p>
+                </article>
+
+                <article class="panel" data-anim="card">
+                  <h3 class="panel-title">Tabla 1: Contraste estructural en FinRisk</h3>
+                  <div class="table-scroll">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th>Dimensión</th>
+                          <th>Monte Carlo (BPP)</th>
+                          <th>Las Vegas (ZPP)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr data-anim="row">
+                          <td>Exactitud</td>
+                          <td>Aproximación con error O(1/√M)</td>
+                          <td>Exactitud 100 % certificada</td>
+                        </tr>
+                        <tr data-anim="row">
+                          <td>Tiempo</td>
+                          <td>Determinista / acotado por M y H</td>
+                          <td>Aleatorio (parada temprana)</td>
+                        </tr>
+                        <tr data-anim="row">
+                          <td>Módulo</td>
+                          <td>Escenarios, VaR, CVaR y Stress Test</td>
+                          <td>Optimización Sharpe ≥ S<sub>obj</sub></td>
+                        </tr>
+                        <tr data-anim="row">
+                          <td>Control</td>
+                          <td>Antithetic Variates + semilla PCG64</td>
+                          <td>Hit-and-Run MCMC + tope iter.</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <!-- SLIDE 06: CAP. 3.2 LOG-RETORNOS, CALENDARIOS MIXTOS Y CHOLESKY -->
+          <section data-slide-id="log-retornos">
+            <div class="slide-inner">
+              <p class="kicker" data-anim="kicker">06 · Capítulo 3.2 · Preparación Estocástica</p>
+              <h2 class="slide-title" data-anim="title">
+                ¿Cómo alinear acciones y criptomonedas sin perder varianza?
+              </h2>
+
+              <div class="grid-2-weighted">
+                <article class="panel" data-anim="card">
+                  <h3 class="panel-title">Alineación de calendarios mixtos (Acciones + Cripto)</h3>
+                  <div class="formula-box" data-anim="formula">
+                    (3) r<sub>i,t</sub> = ln(S<sub>i,t</sub> / S<sub>i,t−1</sub>) &nbsp; tras
+                    intersectar fechas comunes
+                  </div>
+                  <div class="chart-frame" id="calendar-anim-chart"></div>
+                  <p class="panel-sub">
+                    Si se calculan retornos antes de intersectar fechas, se pierden sábados y
+                    domingos — omitiendo cerca del <strong>28.6 %</strong> de la varianza y deriva
+                    de las criptomonedas.
+                  </p>
+                </article>
+
+                <article class="panel" data-anim="card">
+                  <h3 class="panel-title">Correlación multivariada con Cholesky regularizado</h3>
+                  <div class="formula-box" data-anim="formula">
+                    Σ = L · Lᵀ &nbsp; (+ regularización adaptativa εI)
+                  </div>
+                  <ul class="bullet-list">
+                    <li data-anim="row">
+                      <strong>Aditividad temporal:</strong> los log-retornos permiten sumar
+                      rendimientos compuestos sin distorsión de asimetría.
+                    </li>
+                    <li data-anim="row">
+                      <strong>Precios ajustados:</strong> se utilizan cierres ajustados por
+                      dividendos y splits para evitar saltos artificiales.
+                    </li>
+                    <li data-anim="row">
+                      <strong>Estabilidad numérica:</strong> cuando Σ presenta colinealidad casi
+                      singular, añadir εI garantiza semidefinición positiva.
+                    </li>
+                  </ul>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <!-- SLIDE 07: CAP. 3.2.1 GBM Y 3.2.2 T DE STUDENT -->
+          <section data-slide-id="gbm-student">
+            <div class="slide-inner">
+              <p class="kicker" data-anim="kicker">07 · Capítulos 3.2.1 y 3.2.2 · Normal vs. Colas Pesadas</p>
+              <h2 class="slide-title" data-anim="title">
+                ¿Por qué GBM subestima las caídas extremas frente a t de Student?
+              </h2>
+
+              <div class="grid-2">
+                <article class="panel" data-anim="card">
+                  <h3 class="panel-title">Movimiento Browniano Geométrico (Ecuaciones 4 y 5)</h3>
+                  <div class="formula-box" data-anim="formula">
+                    (4) ln(S<sub>i,t</sub>/S<sub>i,t−1</sub>) = (μ<sub>i</sub> − ½σ<sub>i</sub>²)Δt + σ<sub>i</sub>√Δt · Z<sub>i,t</sub>
+                  </div>
+                  <div class="formula-box" data-anim="formula">
+                    (5) r<sub>t</sub> = μ<sub>log</sub> + L · z<sub>t</sub>, &nbsp; z<sub>t</sub> ~ N(0, I<sub>N</sub>)
+                  </div>
+                  <p class="panel-sub">
+                    <strong>Auditoría clave:</strong> μ<sub>log</sub> estimado desde log-retornos ya
+                    incorpora −½σ<sub>i</sub>². Volver a restarlo sesga a la baja la riqueza esperada.
+                  </p>
+                </article>
+
+                <article class="panel" data-anim="card">
+                  <h3 class="panel-title">t de Student Multivariada (Ecuaciones 6 y 7)</h3>
+                  <div class="formula-box" data-anim="formula">
+                    (6) r<sub>t</sub> = μ<sub>log</sub> + √((ν − 2) / χ²<sub>ν</sub>) · L · z<sub>t</sub>
+                  </div>
+                  <div class="formula-box" data-anim="formula">
+                    (7) ν̂ = 4 + 6 / κ<sub>ex</sub> &nbsp; acotado en [3.5, 30]
+                  </div>
+                  <div class="chart-frame" id="gbm-student-anim-chart"></div>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <!-- SLIDE 08: CAP. 3.2.3 CADENAS DE MARKOV -->
+          <section data-slide-id="markov">
+            <div class="slide-inner">
+              <p class="kicker" data-anim="kicker">08 · Capítulo 3.2.3 · Cambio de Régimen</p>
+              <h2 class="slide-title" data-anim="title">
+                ¿Cómo simulan las Cadenas de Markov el paso a una crisis?
+              </h2>
+
+              <div class="grid-2-weighted">
+                <article class="panel" data-anim="card">
+                  <h3 class="panel-title">Transición dinámica en vivo: Normal ↔ Crisis ↔ Recuperación</h3>
+                  <div class="chart-frame" id="markov-anim-chart"></div>
+                  <p class="panel-sub">
+                    Cada trayectoria evoluciona su propia cadena de estados latente s<sub>t</sub> ∈
+                    {0, 1, 2} aplicando un vector de medias μ⁽ˢ⁾ y factor de Cholesky L⁽ˢ⁾ específico
+                    por régimen.
+                  </p>
+                </article>
+
+                <article class="panel" data-anim="card">
+                  <h3 class="panel-title">Calibración y suavizado de Laplace (Ecuaciones 8 y 9)</h3>
+                  <div class="formula-box" data-anim="formula">
+                    (8) P<sub>ij</sub> = P(s<sub>t+1</sub> = j | s<sub>t</sub> = i), &nbsp; ∑<sub>j=0..2</sub> P<sub>ij</sub> = 1
+                  </div>
+                  <div class="formula-box" data-anim="formula">
+                    (9) P̂<sub>ij</sub> = (n<sub>ij</sub> + α<sub>L</sub>) / (∑<sub>k</sub> n<sub>ik</sub> + 3α<sub>L</sub>), &nbsp; α<sub>L</sub> = 0.5
+                  </div>
+                  <ul class="bullet-list">
+                    <li data-anim="row">
+                      <strong>Sin estados absorbentes:</strong> el suavizado de Laplace evita filas
+                      de transición con probabilidad 0 en ventanas históricas cortas.
+                    </li>
+                    <li data-anim="row">
+                      <strong>Métrica de ocupación:</strong> reporta el porcentaje de días simulados
+                      en Normal, Crisis y Recuperación.
+                    </li>
+                  </ul>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <!-- SLIDE 09: CAP. 3.2.4 CCC-GARCH(1,1) Y COMPARATIVA 4 MODELOS (TABLA 2) -->
+          <section data-slide-id="garch-modelos">
+            <div class="slide-inner">
+              <p class="kicker" data-anim="kicker">09 · Capítulo 3.2.4 · CCC-GARCH(1,1) y Tabla 2</p>
+              <h2 class="slide-title" data-anim="title">
+                ¿Cómo captura CCC-GARCH(1,1) las rachas de volatilidad sin sesgo?
+              </h2>
+
+              <div class="segmented-bar" role="group" aria-label="Seleccionar modelo estocástico" data-anim="card">
+                <button type="button" class="seg-btn" data-model="gbm" aria-pressed="false">
+                  GBM
+                </button>
+                <button type="button" class="seg-btn" data-model="student_t" aria-pressed="false">
+                  t-Student
+                </button>
+                <button type="button" class="seg-btn" data-model="markov" aria-pressed="false">
+                  Markov 3-Estados
+                </button>
+                <button type="button" class="seg-btn" data-model="garch" aria-pressed="true">
+                  CCC-GARCH(1,1)
+                </button>
+              </div>
+
+              <div class="grid-2-weighted" id="model-detail-panel" data-anim="card">
+                <article class="panel">
+                  <h3 class="panel-title" id="model-name">Volatilidad Dinámica CCC-GARCH(1,1)</h3>
+                  <p class="panel-sub" id="model-tagline"></p>
+                  <div class="formula-box" id="model-equation"></div>
+                  <div class="formula-box" data-anim="formula">
+                    (11) ℒ(α<sub>i</sub>, β<sub>i</sub>) = ½ ∑ [ln(σ²<sub>i,t</sub>) + ε²<sub>i,t</sub>/σ²<sub>i,t</sub>] · ω<sub>i</sub> = σ̄²<sub>i</sub>(1−α<sub>i</sub>−β<sub>i</sub>)
+                  </div>
+                  <div class="chart-frame" id="garch-anim-chart"></div>
+                </article>
+
+                <article class="panel">
+                  <div class="meta-line">
+                    <span>Abanico Monte Carlo (Base 100 · 12 meses)</span>
+                    <span class="meta-sep" aria-hidden="true">·</span>
+                    <span id="model-complexity">MLE + O(M·H·N²)</span>
+                  </div>
+                  <div class="chart-frame" id="model-fan-chart"></div>
+                  <div class="grid-3">
+                    <div class="kpi-card">
+                      <span class="kpi-value kpi-value--amber tabular-nums" id="model-var95">20.5%</span>
+                      <span class="kpi-label">VaR 95 %</span>
+                    </div>
+                    <div class="kpi-card">
+                      <span class="kpi-value kpi-value--crimson tabular-nums" id="model-cvar99">39.9%</span>
+                      <span class="kpi-label">CVaR 99 %</span>
+                    </div>
+                    <div class="kpi-card">
+                      <span class="kpi-value kpi-value--emerald tabular-nums" id="model-sharpe">0.82</span>
+                      <span class="kpi-label">Sharpe anual</span>
+                    </div>
+                  </div>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <!-- SLIDE 10: CAP. 3.3 ANTITHETIC VARIATES Y FRICCIONES REALES -->
+          <section data-slide-id="fricciones">
+            <div class="slide-inner">
+              <p class="kicker" data-anim="kicker">10 · Capítulo 3.3 · Reducción de Varianza y Fricciones</p>
+              <h2 class="slide-title" data-anim="title">
+                ¿Cómo reducir la varianza y medir el costo real de invertir?
+              </h2>
+
+              <div class="grid-2">
+                <article class="panel" data-anim="card">
+                  <h3 class="panel-title">Trayectorias espejo antitéticas (Ecuación 13)</h3>
+                  <div class="formula-box" data-anim="formula">
+                    (13) Var(Ȳ<sub>AV</sub>) = ½ Var(Y⁺) + ½ Cov(Y⁺, Y⁻), &nbsp; Cov &lt; 0
+                  </div>
+                  <div class="chart-frame" id="antithetic-anim-chart"></div>
+                  <div class="formula-box" data-anim="formula">
+                    (14) C<sub>reb,t</sub> = c · V<sub>t</sub> · ∑ |w<sub>i,t</sub> − w<sub>i</sub>*| &nbsp; | &nbsp;
+                    (15) Drag(%) = (Med(V<sup>bruto</sup>)−Med(V<sup>neto</sup>))/Med(V<sup>bruto</sup>)
+                  </div>
+                </article>
+
+                <article class="panel" id="friction-panel" data-anim="card">
+                  <h3 class="panel-title">Simulador de Friction Drag (V₀=$10,000 · 15 bps · τ=15 %)</h3>
+                  <div class="segmented-bar" role="group" aria-label="Frecuencia de rebalanceo">
+                    <button type="button" class="seg-btn" data-rebalance="0" aria-pressed="false">
+                      Sin rebalanceo
+                    </button>
+                    <button type="button" class="seg-btn" data-rebalance="63" aria-pressed="true">
+                      Trimestral (K=63)
+                    </button>
+                    <button type="button" class="seg-btn" data-rebalance="21" aria-pressed="false">
+                      Mensual (K=21)
+                    </button>
+                  </div>
+                  <ul class="spec-list">
+                    <li class="spec-item">
+                      <span class="spec-key">Riqueza terminal bruta (c=0, τ=0)</span>
+                      <span class="spec-val tabular-nums" id="fric-gross">$11,400</span>
+                    </li>
+                    <li class="spec-item">
+                      <span class="spec-key">Riqueza terminal neta</span>
+                      <span class="spec-val kpi-value--emerald tabular-nums" id="fric-net">$11,165</span>
+                    </li>
+                    <li class="spec-item">
+                      <span class="spec-key">Comisiones bilaterales acumuladas</span>
+                      <span class="spec-val kpi-value--amber tabular-nums" id="fric-comm">$28.40</span>
+                    </li>
+                    <li class="spec-item">
+                      <span class="spec-key">Impuesto a plusvalía (τ · max(0, V−V₀))</span>
+                      <span class="spec-val tabular-nums" id="fric-tax">$205.74</span>
+                    </li>
+                    <li class="spec-item">
+                      <span class="spec-key">Arrastre total de fricciones</span>
+                      <span class="spec-val kpi-value--crimson tabular-nums" id="fric-drag">2.06 %</span>
+                    </li>
+                  </ul>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <!-- SLIDE 11: CAP. 3.4 VAR, CVAR DISCRETO EXACTO Y SHARPE -->
+          <section data-slide-id="var-cvar">
+            <div class="slide-inner">
+              <p class="kicker" data-anim="kicker">11 · Capítulo 3.4 · Cuantificación de Riesgo</p>
+              <h2 class="slide-title" data-anim="title">
+                ¿Por qué el VaR no basta y necesitamos el CVaR exacto?
+              </h2>
+
+              <div class="grid-2-weighted">
+                <article class="panel" id="var-panel" data-anim="card">
+                  <div class="segmented-bar" role="group" aria-label="Nivel de confianza VaR">
+                    <button type="button" class="seg-btn" data-alpha="0.95" aria-pressed="true">
+                      Confianza α = 95 %
+                    </button>
+                    <button type="button" class="seg-btn" data-alpha="0.99" aria-pressed="false">
+                      Confianza α = 99 %
+                    </button>
+                  </div>
+                  <div class="chart-frame" id="tail-hist-chart"></div>
+                  <p class="panel-sub">
+                    En muestras discretas con posibles empates, FinRisk pondera exactamente la
+                    fracción del cuantil límite garantizando siempre la invariante
+                    <strong>CVaR<sub>α</sub> ≥ VaR<sub>α</sub></strong>.
+                  </p>
+                </article>
+
+                <article class="panel" data-anim="card">
+                  <h3 class="panel-title">Definiciones matemáticas formales</h3>
+                  <div class="formula-box" data-anim="formula">
+                    (16) VaR<sub>α</sub> = max(0, −Q<sub>1−α</sub>(R))
+                  </div>
+                  <div class="formula-box" data-anim="formula">
+                    (17) CVaR<sub>α</sub> = −𝔼[R | R ≤ −VaR<sub>α</sub>]
+                  </div>
+                  <div class="formula-box" data-anim="formula">
+                    (18) Sharpe = (R<sub>anual</sub> − r<sub>f</sub>) / σ<sub>anual</sub>
+                  </div>
+                  <p class="panel-sub">
+                    El VaR carece de subaditividad y no cuantifica la severidad más allá del corte;
+                    el CVaR (Expected Shortfall) es una medida coherente de riesgo extremo.
+                  </p>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <!-- SLIDE 12: CAP. 3.4 BACKTESTING KUPIEC Y BASILEA (TABLA 3) -->
+          <section data-slide-id="kupiec">
+            <div class="slide-inner">
+              <p class="kicker" data-anim="kicker">12 · Capítulo 3.4 · Validación Out-of-Sample</p>
+              <h2 class="slide-title" data-anim="title">
+                ¿Cómo validar históricamente si nuestro modelo de VaR acierta?
+              </h2>
+
+              <div class="grid-2">
+                <article class="panel" data-anim="card">
+                  <h3 class="panel-title">Escáner histórico móvil (W = 60 días · sin data leakage)</h3>
+                  <div class="chart-frame" id="kupiec-scanner-chart"></div>
+                  <div class="formula-box" data-anim="formula">
+                    (19) LR<sub>POF</sub> = −2 ln[((1−p)<sup>T−x</sup> p<sup>x</sup>) / ((1−p̂)<sup>T−x</sup> p̂<sup>x</sup>)] ~ χ²<sub>1</sub>
+                  </div>
+                  <ul class="spec-list">
+                    <li class="spec-item">
+                      <span class="spec-key zone-verde">Zona Verde</span>
+                      <span class="spec-val">x ≤ 1.35·(T·p) y p-value &gt; 0.05</span>
+                    </li>
+                    <li class="spec-item">
+                      <span class="spec-key zone-amarilla">Zona Amarilla</span>
+                      <span class="spec-val">1.35·(T·p) &lt; x ≤ 2.0·(T·p)</span>
+                    </li>
+                    <li class="spec-item">
+                      <span class="spec-key zone-roja">Zona Roja</span>
+                      <span class="spec-val">x &gt; 2.0·(T·p) o rechazo severo</span>
+                    </li>
+                  </ul>
+                </article>
+
+                <article class="panel" id="kupiec-panel" data-anim="card">
+                  <h3 class="panel-title">Simulador interactivo Kupiec POF (T = 250 sesiones, α = 95 %)</h3>
+                  <div class="segmented-bar" role="group" aria-label="Escenario de excepciones Kupiec">
+                    <button type="button" class="seg-btn" data-violations="12" aria-pressed="true">
+                      12 fallos
+                    </button>
+                    <button type="button" class="seg-btn" data-violations="20" aria-pressed="false">
+                      20 fallos
+                    </button>
+                    <button type="button" class="seg-btn seg-btn--danger" data-violations="32" aria-pressed="false">
+                      32 fallos
+                    </button>
+                  </div>
+                  <ul class="spec-list">
+                    <li class="spec-item">
+                      <span class="spec-key">Excepciones observadas / esperadas</span>
+                      <span class="spec-val tabular-nums" id="kupiec-counts">12 / 12.5</span>
+                    </li>
+                    <li class="spec-item">
+                      <span class="spec-key">Estadístico LR<sub>POF</sub></span>
+                      <span class="spec-val tabular-nums" id="kupiec-lr">0.021</span>
+                    </li>
+                    <li class="spec-item">
+                      <span class="spec-key">p-value (H₀: p̂ = 0.05)</span>
+                      <span class="spec-val tabular-nums" id="kupiec-pval">0.884</span>
+                    </li>
+                    <li class="spec-item">
+                      <span class="spec-key">Diagnóstico regulatorio Basilea</span>
+                      <span class="spec-val zone-verde" id="kupiec-zone">Zona Verde · Calibrado</span>
+                    </li>
+                  </ul>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <!-- SLIDE 13: CAP. 3.5.1 MARKOWITZ Y SHRINKAGE -->
+          <section data-slide-id="markowitz-shrinkage">
+            <div class="slide-inner">
+              <p class="kicker" data-anim="kicker">13 · Capítulo 3.5.1 · Teoría Moderna de Carteras</p>
+              <h2 class="slide-title" data-anim="title">
+                ¿Cómo evitar que Markowitz sobrepondere rachas pasajeras?
+              </h2>
+
+              <div class="grid-2-weighted">
+                <article class="panel" data-anim="card">
+                  <h3 class="panel-title">Frontera Eficiente animada: Muestral vs. Shrinkage</h3>
+                  <div class="chart-frame" id="frontier-anim-chart"></div>
+                  <p class="panel-sub">
+                    La regularización reduce la varianza de estimación, mejora el condicionamiento
+                    de Σ preservando simetría/PSD y evita concentraciones extremas fuera de muestra.
+                  </p>
+                </article>
+
+                <article class="panel" data-anim="card">
+                  <h3 class="panel-title">Optimización restringida y contracción combinada</h3>
+                  <div class="formula-box" data-anim="formula">
+                    (20) max<sub>w</sub> (wᵀμ − r<sub>f</sub>) / √(wᵀΣw) &nbsp; s.a. ∑w<sub>i</sub>=1, w<sub>min</sub>≤w<sub>i</sub>≤w<sub>max</sub>
+                  </div>
+                  <div class="formula-box" data-anim="formula">
+                    (21) μ<sub>sh</sub> = (1−δ<sub>μ</sub>)μ + δ<sub>μ</sub>μ̄·1 &nbsp; | &nbsp;
+                    Σ<sub>sh</sub> = (1−δ<sub>Σ</sub>)Σ + δ<sub>Σ</sub>diag(Σ)
+                  </div>
+                  <ul class="bullet-list">
+                    <li data-anim="row">
+                      <strong>James–Stein sobre μ:</strong> contrae medias ruidosas hacia el
+                      promedio global μ̄·1.
+                    </li>
+                    <li data-anim="row">
+                      <strong>Ledoit–Wolf sobre Σ:</strong> contrae covarianzas hacia su diagonal
+                      diag(Σ).
+                    </li>
+                  </ul>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <!-- SLIDE 14: CAP. 3.5.2-3.5.4 BACKTRACKING VS LAS VEGAS (TABLA 4) -->
+          <section data-slide-id="backtracking-las-vegas">
+            <div class="slide-inner">
+              <p class="kicker" data-anim="kicker">14 · Capítulos 3.5.2 a 3.5.4 · Optimización Comparativa</p>
+              <h2 class="slide-title" data-anim="title">
+                ¿Búsqueda exacta con poda o muestreo Las Vegas Hit-and-Run?
+              </h2>
+
+              <div class="grid-2-weighted">
+                <article class="panel" data-anim="card">
+                  <h3 class="panel-title">Animación en vivo: Poda espectral vs. caminata MCMC</h3>
+                  <div class="chart-frame" id="opt-algos-anim-chart"></div>
+                  <p class="panel-sub">
+                    Izquierda: cota espectral con λ<sub>min</sub>(Σ) y ‖w‖₂ ≥ 1/√N poda entre
+                    <strong>40 % y 85 %</strong> de ramas. Derecha: Hit-and-Run proyecta rayos
+                    ∑d<sub>i</sub>=0 sobre el politopo convexo sin sesgo de frontera.
+                  </p>
+                </article>
+
+                <article class="panel" id="opt-panel" data-anim="card">
+                  <h3 class="panel-title">Crecimiento combinatorio C(G+N−1, N−1) (δ = 0.05)</h3>
+                  <div class="segmented-bar" role="group" aria-label="Número de activos en cartera">
+                    <button type="button" class="seg-btn" data-assets="3" aria-pressed="false">
+                      N = 3
+                    </button>
+                    <button type="button" class="seg-btn" data-assets="5" aria-pressed="true">
+                      N = 5
+                    </button>
+                    <button type="button" class="seg-btn" data-assets="8" aria-pressed="false">
+                      N = 8
+                    </button>
+                  </div>
+                  <ul class="spec-list">
+                    <li class="spec-item">
+                      <span class="spec-key">Combinaciones en malla (G = 20)</span>
+                      <span class="spec-val kpi-value--amber tabular-nums" id="opt-total">10,626</span>
+                    </li>
+                    <li class="spec-item">
+                      <span class="spec-key">Backtracking con poda espectral</span>
+                      <span class="spec-val kpi-value--sky tabular-nums" id="opt-pruned">2,763 nodos</span>
+                    </li>
+                    <li class="spec-item">
+                      <span class="spec-key">Las Vegas Hit-and-Run (95–99 % ópt.)</span>
+                      <span class="spec-val kpi-value--emerald tabular-nums" id="opt-lv">1,880 iter.</span>
+                    </li>
+                    <li class="spec-item">
+                      <span class="spec-key">Estrategia recomendada (Tabla 4)</span>
+                      <span class="spec-val" id="opt-rec">Equilibrio óptimo / velocidad</span>
+                    </li>
+                  </ul>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <!-- SLIDE 15: CAP. 3.6 STRESS TESTING Y CONTAGIO (TABLA 8) -->
+          <section data-slide-id="stress-test">
+            <div class="slide-inner">
+              <p class="kicker" data-anim="kicker">15 · Capítulo 3.6 y Tabla 8 · Stress Testing</p>
+              <h2 class="slide-title" data-anim="title">
+                ¿Qué ocurre con la cartera cuando todas las correlaciones colapsan?
+              </h2>
+
+              <div class="segmented-bar" role="group" aria-label="Seleccionar crisis histórica" data-anim="card">
+                <button type="button" class="seg-btn seg-btn--danger" data-crisis="gfc_2008" aria-pressed="true">
+                  Crisis 2008
+                </button>
+                <button type="button" class="seg-btn seg-btn--danger" data-crisis="covid_2020" aria-pressed="false">
+                  COVID-19 (2020)
+                </button>
+                <button type="button" class="seg-btn seg-btn--danger" data-crisis="inflation_2022" aria-pressed="false">
+                  Inflación 2022
+                </button>
+                <button type="button" class="seg-btn seg-btn--danger" data-crisis="dotcom_2000" aria-pressed="false">
+                  Dot-Com 2000
+                </button>
+                <button type="button" class="seg-btn seg-btn--danger" data-crisis="crypto_crash" aria-pressed="false">
+                  Colapso Cripto
+                </button>
+              </div>
+
+              <div class="grid-2-weighted" id="crisis-detail-panel" data-anim="card">
+                <article class="panel">
+                  <h3 class="panel-title" id="crisis-name">Crisis Financiera 2008</h3>
+                  <p class="panel-sub" id="crisis-narrative"></p>
+                  <div class="formula-box" data-anim="formula">
+                    (22) R<sub>est</sub>=(1−λ)R + λ·11ᵀ &nbsp; | &nbsp;
+                    μ<sub>est</sub>=μ<sub>log</sub>+Δr/252 − ½(diag(Σ<sub>est</sub>)−diag(Σ))
+                  </div>
+                  <div class="grid-4">
+                    <div class="kpi-card">
+                      <span class="kpi-value kpi-value--crimson tabular-nums" id="crisis-dd">−35.0%</span>
+                      <span class="kpi-label">Drawdown</span>
+                    </div>
+                    <div class="kpi-card">
+                      <span class="kpi-value kpi-value--amber tabular-nums" id="crisis-shock">−25.0%</span>
+                      <span class="kpi-label">Choque anual</span>
+                    </div>
+                    <div class="kpi-card">
+                      <span class="kpi-value kpi-value--sky tabular-nums" id="crisis-vol">2.40×</span>
+                      <span class="kpi-label">Mult. vol.</span>
+                    </div>
+                    <div class="kpi-card">
+                      <span class="kpi-value kpi-value--crimson tabular-nums" id="crisis-lambda">0.75</span>
+                      <span class="kpi-label">Contagio λ</span>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="panel">
+                  <div class="meta-line">
+                    <span>Impacto con CRN (~50 % ahorro)</span>
+                    <span class="meta-sep" aria-hidden="true">·</span>
+                    <span>Matriz R<sub>est</sub> bajo contagio</span>
+                  </div>
+                  <div class="chart-frame" id="crisis-impact-chart"></div>
+                  <div class="corr-grid" id="crisis-corr-matrix" aria-label="Matriz de correlaciones bajo contagio"></div>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <!-- SLIDE 16: CAP. 3.7 PARALELISMO Y LEY DE AMDAHL -->
+          <section data-slide-id="paralelismo">
+            <div class="slide-inner">
+              <p class="kicker" data-anim="kicker">16 · Capítulo 3.7 · Computación Paralela</p>
+              <h2 class="slide-title" data-anim="title">
+                ¿Cuánto acelera el paralelismo multi-núcleo bajo la Ley de Amdahl?
+              </h2>
+
+              <div class="grid-2-weighted">
+                <article class="panel" id="amdahl-panel" data-anim="card">
+                  <div class="formula-box" data-anim="formula">
+                    (23) S(P)=T₁/T<sub>P</sub>, E(P)=S(P)/P &nbsp; | &nbsp;
+                    (24) S(P) ≤ 1 / ((1−f) + f/P)
+                  </div>
+                  <div class="chart-frame" id="amdahl-chart"></div>
+                  <div class="grid-3">
+                    <div class="kpi-card">
+                      <span class="kpi-value kpi-value--emerald tabular-nums" id="amdahl-speedup">4.06×</span>
+                      <span class="kpi-label">Speedup S(P)</span>
+                    </div>
+                    <div class="kpi-card">
+                      <span class="kpi-value kpi-value--sky tabular-nums" id="amdahl-eff">50.8%</span>
+                      <span class="kpi-label">Eficiencia E(P)</span>
+                    </div>
+                    <div class="kpi-card">
+                      <span class="kpi-value kpi-value--amber tabular-nums" id="amdahl-max">6.67×</span>
+                      <span class="kpi-label">Techo 1/(1−f)</span>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="panel" data-anim="card">
+                  <h3 class="panel-title">Ejecución paralela animada + controles Amdahl</h3>
+                  <div class="chart-frame" id="parallel-lanes-chart"></div>
+                  <div class="segmented-bar" role="group" aria-label="Fracción paralelizable f">
+                    <button type="button" class="seg-btn" data-fraction="0.75" aria-pressed="false">f = 0.75</button>
+                    <button type="button" class="seg-btn" data-fraction="0.85" aria-pressed="true">f = 0.85</button>
+                    <button type="button" class="seg-btn" data-fraction="0.95" aria-pressed="false">f = 0.95</button>
+                  </div>
+                  <div class="segmented-bar" role="group" aria-label="Número de núcleos P">
+                    <button type="button" class="seg-btn" data-workers="2" aria-pressed="false">2P</button>
+                    <button type="button" class="seg-btn" data-workers="4" aria-pressed="false">4P</button>
+                    <button type="button" class="seg-btn" data-workers="8" aria-pressed="true">8P</button>
+                    <button type="button" class="seg-btn" data-workers="16" aria-pressed="false">16P</button>
+                  </div>
+                  <p class="panel-sub">
+                    <strong>ThreadPoolExecutor</strong> aprovecha la liberación del GIL en rutinas C
+                    de NumPy/BLAS; <strong>ProcessPoolExecutor</strong> evita contención en lotes pesados.
+                  </p>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <!-- SLIDE 17: CAP. 3.8 ARQUITECTURA, LOCALJSONSTORE Y REST -->
+          <section data-slide-id="arquitectura">
+            <div class="slide-inner">
+              <p class="kicker" data-anim="kicker">17 · Capítulo 3.8 y Anexo C · Arquitectura e Integración</p>
+              <h2 class="slide-title" data-anim="title">
+                ¿Cómo se articula la arquitectura de 4 capas y su caché concurrente?
+              </h2>
+
+              <div class="chart-frame" id="arch-flow-chart" data-anim="card"></div>
+
+              <div class="grid-2">
+                <article class="panel" data-anim="card">
+                  <h3 class="panel-title">Tabla 5 y Estrategia LocalJSONStore</h3>
+                  <ul class="bullet-list">
+                    <li data-anim="row">
+                      <strong>Frontend (React 19 · TS · Tailwind v4 · Recharts):</strong> Fan Chart,
+                      histograma VaR/CVaR, frontera eficiente, Kupiec y Speedup.
+                    </li>
+                    <li data-anim="row">
+                      <strong>Caché cache-aside concurrente:</strong> archivos JSON sanitizados
+                      contra path traversal, protegidos por <code>threading.RLock</code>, escritura
+                      atómica (<code>os.replace</code>) y <code>allow_nan=False</code>.
+                    </li>
+                    <li data-anim="row">
+                      <strong>Detección de huecos interiores:</strong> resincroniza con
+                      <code>yfinance</code> solo cuando faltan barras dentro del rango solicitado.
+                    </li>
+                  </ul>
+                </article>
+
+                <article class="panel" data-anim="card">
+                  <h3 class="panel-title">Endpoints REST versionados (/api/v1)</h3>
+                  <ul class="spec-list">
+                    <li class="spec-item" data-anim="row">
+                      <span class="spec-key">GET /health · /assets</span>
+                      <span class="spec-val">Estado, catálogo e históricos</span>
+                    </li>
+                    <li class="spec-item" data-anim="row">
+                      <span class="spec-key">POST /simulations/monte-carlo</span>
+                      <span class="spec-val">4 modelos + fricciones</span>
+                    </li>
+                    <li class="spec-item" data-anim="row">
+                      <span class="spec-key">POST /simulations/compare-models &amp; backtest-var</span>
+                      <span class="spec-val">Comparativa y Kupiec</span>
+                    </li>
+                    <li class="spec-item" data-anim="row">
+                      <span class="spec-key">POST /optimization/{backtracking|las-vegas|compare}</span>
+                      <span class="spec-val">Markowitz + Shrinkage</span>
+                    </li>
+                    <li class="spec-item" data-anim="row">
+                      <span class="spec-key">POST /stress-test/{run|run-all} &amp; /benchmarks/run</span>
+                      <span class="spec-val">5 crisis CRN y Speedup</span>
+                    </li>
+                  </ul>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <!-- SLIDE 18: ANEXO A Y B — MÓDULOS Y COMPLEJIDAD (TABLAS 6 Y 7) -->
+          <section data-slide-id="modulos-complejidad">
+            <div class="slide-inner">
+              <p class="kicker" data-anim="kicker">18 · Anexos A y B · Estructura y Complejidad</p>
+              <h2 class="slide-title" data-anim="title">
+                ¿Qué complejidad temporal y espacial tiene cada algoritmo?
+              </h2>
+
+              <div class="grid-2">
+                <article class="panel" data-anim="card">
+                  <h3 class="panel-title">Tabla 6: Motor algorítmico (backend/app/engine/)</h3>
+                  <ul class="spec-list">
+                    <li class="spec-item" data-anim="row">
+                      <span class="spec-key">monte_carlo.py · stochastic_models.py</span>
+                      <span class="spec-val">Bloques, Antithetic, t/Markov/GARCH</span>
+                    </li>
+                    <li class="spec-item" data-anim="row">
+                      <span class="spec-key">risk_metrics.py · backtesting.py</span>
+                      <span class="spec-val">VaR, CVaR discreto, Kupiec, Basilea</span>
+                    </li>
+                    <li class="spec-item" data-anim="row">
+                      <span class="spec-key">shrinkage.py · backtracking.py · las_vegas.py</span>
+                      <span class="spec-val">JS/LW, poda espectral, Hit-and-Run</span>
+                    </li>
+                    <li class="spec-item" data-anim="row">
+                      <span class="spec-key">stress_testing.py · parallelism.py</span>
+                      <span class="spec-val">Crisis CRN, contagio, Amdahl</span>
+                    </li>
+                  </ul>
+                </article>
+
+                <article class="panel" data-anim="card">
+                  <h3 class="panel-title">Tabla 7: Complejidad temporal y espacial</h3>
+                  <div class="table-scroll">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th>Algoritmo</th>
+                          <th>Tiempo</th>
+                          <th>Espacio</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr data-anim="row">
+                          <td>Monte Carlo</td>
+                          <td class="tabular-nums">O(M · H · N²)</td>
+                          <td class="tabular-nums">O(B·H·N + M·K)</td>
+                        </tr>
+                        <tr data-anim="row">
+                          <td>Backtracking B&amp;B</td>
+                          <td class="tabular-nums">O(C(G+N−1, N−1))</td>
+                          <td class="tabular-nums">O(N) pila</td>
+                        </tr>
+                        <tr data-anim="row">
+                          <td>Las Vegas MCMC</td>
+                          <td class="tabular-nums">O(I<sub>esp</sub> · N²)</td>
+                          <td class="tabular-nums">O(N + I<sub>muestra</sub>)</td>
+                        </tr>
+                        <tr data-anim="row">
+                          <td>Backtest Kupiec</td>
+                          <td class="tabular-nums">O((T − W) · N²)</td>
+                          <td class="tabular-nums">O(T)</td>
+                        </tr>
+                        <tr data-anim="row">
+                          <td>MC Paralelo (P)</td>
+                          <td class="tabular-nums">O(M·H·N²/P) + O<sub>c</sub>(P)</td>
+                          <td class="tabular-nums">O(P·B·H·N)</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <!-- SLIDE 19: ANEXO B — 4 PSEUDOCÓDIGOS ANIMADOS PASO A PASO -->
+          <section data-slide-id="pseudocodigos">
+            <div class="slide-inner">
+              <p class="kicker" data-anim="kicker">19 · Anexo B · Pseudocódigos Animados</p>
+              <h2 class="slide-title" data-anim="title">
+                ¿Cómo se ejecutan paso a paso los 4 algoritmos centrales?
+              </h2>
+
+              <div class="segmented-bar" role="group" aria-label="Seleccionar pseudocódigo" data-anim="card">
+                <button type="button" class="seg-btn" data-pseudo="monte_carlo" aria-pressed="true">
+                  1. Monte Carlo
+                </button>
+                <button type="button" class="seg-btn" data-pseudo="backtracking" aria-pressed="false">
+                  2. Backtracking
+                </button>
+                <button type="button" class="seg-btn" data-pseudo="las_vegas" aria-pressed="false">
+                  3. Las Vegas MCMC
+                </button>
+                <button type="button" class="seg-btn" data-pseudo="backtest_var" aria-pressed="false">
+                  4. Backtest Kupiec
+                </button>
+              </div>
+
+              <div class="grid-2-weighted" id="pseudo-panel" data-anim="card">
+                <article class="panel">
+                  <div class="meta-line">
+                    <span id="pseudo-title">Pseudocódigo 1: Monte Carlo Vectorizado</span>
+                  </div>
+                  <div class="pseudo-list" id="pseudo-lines"></div>
+                </article>
+
+                <article class="panel">
+                  <h3 class="panel-title">Explicación del paso activo</h3>
+                  <p class="panel-sub" id="pseudo-subtitle"></p>
+                  <div class="pseudo-caption" id="pseudo-caption"></div>
+                  <ul class="spec-list">
+                    <li class="spec-item">
+                      <span class="spec-key">Complejidad</span>
+                      <span class="spec-val" id="pseudo-complexity"></span>
+                    </li>
+                    <li class="spec-item">
+                      <span class="spec-key">Paso en ejecución</span>
+                      <span class="spec-val tabular-nums" id="pseudo-step-counter">1 / 7</span>
+                    </li>
+                  </ul>
+                  <div class="hero-actions">
+                    <button type="button" class="btn-secondary" id="pseudo-prev-step">← Paso anterior</button>
+                    <button type="button" class="btn-primary" id="pseudo-next-step">Siguiente paso →</button>
+                  </div>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <!-- SLIDE 20: CONCLUSIONES (1-6), COBERTURA 38/38 (TABLAS 9-10) Y REFERENCIAS -->
+          <section data-slide-id="conclusiones">
+            <div class="slide-inner">
+              <p class="kicker" data-anim="kicker">20 · Cierre · Verificación, Conclusiones y Bibliografía</p>
+              <h2 class="slide-title" data-anim="title">
+                ¿Qué conclusiones y resultados verificados deja FinRisk?
+              </h2>
+
+              <div class="segmented-bar" role="group" aria-label="Vista de cierre" data-anim="card">
+                <button type="button" class="seg-btn" data-closing="conclusiones" aria-pressed="true">
+                  6 Conclusiones
+                </button>
+                <button type="button" class="seg-btn" data-closing="pruebas" aria-pressed="false">
+                  Suite 38/38 (Tablas 9–10)
+                </button>
+                <button type="button" class="seg-btn" data-closing="referencias" aria-pressed="false">
+                  Referencias APA 7.ª ed.
+                </button>
+              </div>
+
+              <div id="closing-view-panel" data-anim="card"></div>
+
+              <div class="hero-actions" data-anim="card">
+                <button type="button" class="btn-primary" id="restart-deck-btn">
+                  Volver a la portada
+                </button>
+                <button type="button" class="btn-secondary" id="finale-overview-btn">
+                  Abrir índice (20 diapositivas)
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <!-- Unified Collapsible Bottom Control Dock -->
+    <div class="dock-wrap" id="control-dock">
+      <button
+        type="button"
+        class="dock-toggle"
+        id="dock-collapse-btn"
+        aria-expanded="true"
+        aria-controls="dock-bar"
+      >
+        ▾ Ocultar barra (H)
+      </button>
+      <nav class="dock-bar" id="dock-bar" aria-label="Navegación de la presentación">
+        <div class="dock-group">
+          <button type="button" class="dock-btn" id="prev-slide-btn" aria-label="Diapositiva anterior">
+            ← Anterior
+          </button>
+          <button type="button" class="dock-btn" id="next-slide-btn" aria-label="Siguiente diapositiva">
+            Siguiente →
+          </button>
+        </div>
+
+        <div class="dock-progress-wrap">
+          <div class="dock-status">
+            <span id="dock-chapter-label">01 · Portada</span>
+            <span class="tabular-nums" id="dock-counter">01 / 20</span>
+          </div>
+          <div class="dock-track" aria-hidden="true">
+            <div class="dock-fill" id="dock-progress-fill"></div>
+          </div>
+        </div>
+
+        <div class="dock-group">
+          <button
+            type="button"
+            class="dock-btn"
+            id="map-overview-btn"
+            aria-pressed="false"
+            aria-label="Ver mapa espacial completo de las 6 islas"
+          >
+            ✦ Mapa (M)
+          </button>
+          <button
+            type="button"
+            class="dock-btn dock-replay-btn"
+            id="replay-anim-btn"
+            aria-label="Repetir animación de la diapositiva"
+          >
+            ↻ Animar (R)
+          </button>
+          <button
+            type="button"
+            class="dock-btn dock-autoplay-btn"
+            id="autoplay-btn"
+            aria-pressed="false"
+            aria-label="Activar avance automático"
+          >
+            Auto: Off
+          </button>
+          <button
+            type="button"
+            class="dock-btn dock-camera-btn"
+            id="camera-mode-btn"
+            aria-label="Cambiar modo de cámara 3D"
+          >
+            3D: Auto
+          </button>
+        </div>
+      </nav>
+    </div>
+
+    <!-- Accessible 20-Slide Overview Dialog -->
+    <dialog class="overview-dialog" id="overview-dialog" aria-labelledby="overview-heading">
+      <div class="overview-head">
+        <h2 class="panel-title" id="overview-heading">Índice completo · 20 diapositivas de FinRisk</h2>
+        <button type="button" class="btn-secondary" id="close-overview-btn">Cerrar (Esc)</button>
+      </div>
+      <div class="overview-grid" id="overview-grid"></div>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
