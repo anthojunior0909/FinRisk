@@ -29,7 +29,18 @@ import {
   renderMarkovGraphSvg,
   renderOptAlgorithmsSvg,
   renderParallelLanesSvg,
+  startSlideDiagramAnimations,
 } from "./components/animatedDiagrams";
+import {
+  renderCheckoutAmdahlSvg,
+  renderDamVarCvarSvg,
+  renderDartsVsKeysSvg,
+  renderEarthquakeGarchSvg,
+  renderMazeVsParkSvg,
+  renderRunnersCalendarSvg,
+  renderWavesTsunamiSvg,
+  renderWeatherMarkovSvg,
+} from "./components/analogyDiagrams";
 import { animatePanelRefresh, animateSlideEnter, stopAllSlideMotion } from "./motion/slideMotion";
 import { SpatialPreziEngine } from "./motion/spatialCamera";
 import { RiskStage, type CameraMode } from "./three/RiskStage";
@@ -80,21 +91,67 @@ function initPresentation(): void {
   const sections = Array.from(deckEl.querySelectorAll<HTMLElement>(":scope > section"));
   if (sections.length === 0) return;
 
-  // 1. Mount static SVG shells for animated GSAP content diagrams
+  // 1. Mount SVG diagrams with Analogy / Technical toggle on the 8 core conceptual slides
   const mountHtml = (id: string, html: string) => {
     const el = document.getElementById(id);
     if (el) el.innerHTML = html;
   };
-  mountHtml("convergence-anim-chart", renderConvergenceSvg());
-  mountHtml("calendar-anim-chart", renderCalendarAlignSvg());
-  mountHtml("gbm-student-anim-chart", renderGbmVsStudentSvg());
-  mountHtml("markov-anim-chart", renderMarkovGraphSvg());
-  mountHtml("garch-anim-chart", renderGarchClusterSvg());
+
+  const dualCleanups = new Map<string, () => void>();
+  const dualModes = new Map<string, "analogy" | "tech">();
+
+  const mountDualDiagram = (
+    id: string,
+    getAnalogyHtml: () => string,
+    getTechHtml: () => string,
+    defaultMode: "analogy" | "tech" = "analogy",
+  ) => {
+    const container = document.getElementById(id);
+    if (!container) return;
+
+    dualModes.set(id, defaultMode);
+    container.innerHTML = `
+      <div class="mode-switch-bar" role="group" aria-label="Cambiar entre analogía animada y vista técnica">
+        <button type="button" class="mode-switch-btn" data-mode="analogy" aria-pressed="${defaultMode === "analogy"}">💡 Analogía Animada</button>
+        <button type="button" class="mode-switch-btn" data-mode="tech" aria-pressed="${defaultMode === "tech"}">📐 Vista Técnica</button>
+      </div>
+      <div class="dual-svg-host">${defaultMode === "analogy" ? getAnalogyHtml() : getTechHtml()}</div>
+    `;
+
+    const host = container.querySelector<HTMLElement>(".dual-svg-host");
+    const btns = container.querySelectorAll<HTMLButtonElement>(".mode-switch-btn");
+
+    const applyMode = (mode: "analogy" | "tech", animate: boolean) => {
+      if (!host) return;
+      dualModes.set(id, mode);
+      btns.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
+      dualCleanups.get(id)?.();
+      host.innerHTML = mode === "analogy" ? getAnalogyHtml() : getTechHtml();
+      dualCleanups.set(id, startSlideDiagramAnimations(host));
+      if (animate) animatePanelRefresh(host);
+    };
+
+    btns.forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const mode = btn.dataset.mode as "analogy" | "tech";
+        if (mode && mode !== dualModes.get(id)) {
+          applyMode(mode, true);
+        }
+      });
+    });
+  };
+
+  mountDualDiagram("convergence-anim-chart", renderDartsVsKeysSvg, renderConvergenceSvg);
+  mountDualDiagram("calendar-anim-chart", renderRunnersCalendarSvg, renderCalendarAlignSvg);
+  mountDualDiagram("gbm-student-anim-chart", renderWavesTsunamiSvg, renderGbmVsStudentSvg);
+  mountDualDiagram("markov-anim-chart", renderWeatherMarkovSvg, renderMarkovGraphSvg);
+  mountDualDiagram("garch-anim-chart", renderEarthquakeGarchSvg, renderGarchClusterSvg);
   mountHtml("antithetic-anim-chart", renderAntitheticSvg());
   mountHtml("kupiec-scanner-chart", renderKupiecScannerSvg());
   mountHtml("frontier-anim-chart", renderFrontierShrinkageSvg());
-  mountHtml("opt-algos-anim-chart", renderOptAlgorithmsSvg());
-  mountHtml("parallel-lanes-chart", renderParallelLanesSvg());
+  mountDualDiagram("opt-algos-anim-chart", renderMazeVsParkSvg, renderOptAlgorithmsSvg);
+  mountDualDiagram("parallel-lanes-chart", renderCheckoutAmdahlSvg, renderParallelLanesSvg);
   mountHtml("arch-flow-chart", renderArchitectureFlowSvg());
 
   // 2. Initialize Three.js 3D Artist stage
@@ -319,16 +376,34 @@ function initPresentation(): void {
   });
   renderFrictionView(63, false);
 
-  // 7. Interactive Slide 11: VaR / CVaR
+  // 7. Interactive Slide 11: VaR / CVaR (with Analogy Dam vs Histogram toggle)
   const alphaBtns = document.querySelectorAll<HTMLButtonElement>("[data-alpha]");
-  const tailHistChart = document.getElementById("tail-hist-chart");
   const varPanel = document.getElementById("var-panel");
+  let activeAlpha: 0.95 | 0.99 = 0.95;
+
+  mountDualDiagram(
+    "tail-hist-chart",
+    renderDamVarCvarSvg,
+    () => renderTailHistogramSvg(activeAlpha),
+    "analogy",
+  );
 
   function renderVarView(alpha: 0.95 | 0.99, animate: boolean): void {
+    activeAlpha = alpha;
     alphaBtns.forEach((btn) =>
       btn.setAttribute("aria-pressed", String(Number(btn.dataset.alpha) === alpha)),
     );
-    if (tailHistChart) tailHistChart.innerHTML = renderTailHistogramSvg(alpha);
+    const tailEl = document.getElementById("tail-hist-chart");
+    if (tailEl && (animate || dualModes.get("tail-hist-chart") === "tech")) {
+      const host = tailEl.querySelector<HTMLElement>(".dual-svg-host");
+      const btns = tailEl.querySelectorAll<HTMLButtonElement>(".mode-switch-btn");
+      if (host) {
+        dualModes.set("tail-hist-chart", "tech");
+        btns.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === "tech")));
+        dualCleanups.get("tail-hist-chart")?.();
+        host.innerHTML = renderTailHistogramSvg(alpha);
+      }
+    }
     if (animate) animatePanelRefresh(varPanel);
   }
 

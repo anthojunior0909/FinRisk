@@ -1,8 +1,0 @@
-{
-  "name": "FinRisk — Presentación Interactiva 3D",
-  "description": "Presentación HTML interactiva con Reveal.js, GSAP y Three.js del simulador cuantitativo de inversiones y análisis probabilístico de riesgo financiero FinRisk (UNA Puno).",
-  "requestFramePermissions": [],
-  "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
-}

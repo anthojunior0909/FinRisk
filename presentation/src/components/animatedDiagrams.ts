@@ -1,4 +1,5 @@
 import gsap from "gsap";
+import { startAnalogyAnimations } from "./analogyDiagrams";
 
 function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -662,7 +663,10 @@ export function startSlideDiagramAnimations(slideEl: HTMLElement): () => void {
     );
   }
 
+  const stopAnalogies = startAnalogyAnimations(slideEl);
+
   return () => {
     tweens.forEach((t) => t.kill());
+    stopAnalogies();
   };
 }
